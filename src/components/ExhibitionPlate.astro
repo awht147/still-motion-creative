@@ -1,0 +1,131 @@
+---
+import { getImage } from 'astro:assets';
+import type { ExhibitionPlate } from '../data/exhibition';
+
+interface Props {
+  plate: ExhibitionPlate;
+  className?: string;
+  sizes?: string;
+  priority?: boolean;
+  finale?: boolean;
+}
+
+const {
+  plate,
+  className = '',
+  sizes = '(max-width: 900px) 100vw, 60vw',
+  priority = false,
+  finale = false,
+} = Astro.props;
+
+const ratioClass =
+  plate.aspectFamily === '16:9'
+    ? 'ratio-16-9'
+    : plate.aspectFamily === '3:2'
+      ? 'ratio-3-2'
+      : plate.id === 'plate-14'
+        ? 'ratio-2-3-finale'
+        : 'ratio-2-3';
+
+const widths = plate.maxDisplayWidth ? [480, 768, 1024, 1536] : [480, 768, 1024, 1440, 1920];
+const maxW = plate.maxDisplayWidth ? Math.min(plate.maxDisplayWidth, 1536) : 1920;
+const fallbackW = plate.maxDisplayWidth ? Math.min(plate.maxDisplayWidth, 1536) : 1440;
+const fallbackH = Math.round(fallbackW / plate.aspectRatio);
+
+const avifSet = await Promise.all(
+  widths.map(async (w) => {
+    const img = await getImage({ src: plate.image, width: w, format: 'avif', quality: 68 });
+    return `${img.src} ${w}w`;
+  })
+);
+
+const webpSet = await Promise.all(
+  widths.map(async (w) => {
+    const img = await getImage({ src: plate.image, width: w, format: 'webp', quality: 82 });
+    return `${img.src} ${w}w`;
+  })
+);
+
+const jpegSet = await Promise.all(
+  widths.map(async (w) => {
+    const img = await getImage({ src: plate.image, width: w, format: 'jpeg', quality: 82 });
+    return `${img.src} ${w}w`;
+  })
+);
+
+const fallbackJpeg = await getImage({
+  src: plate.image,
+  width: fallbackW,
+  format: 'jpeg',
+  quality: 82,
+});
+
+const lightboxAsset = await getImage({
+  src: plate.image,
+  width: maxW,
+  format: 'webp',
+  quality: 86,
+});
+---
+
+<figure
+  id={plate.id}
+  class:list={['plate-figure', plate.maxDisplayWidth ? 'cap-1536' : '', className]}
+  data-plate-figure={plate.index - 1}
+>
+  <div class="plate-kinetic-wrap" data-velocity-plate>
+    <button
+      type="button"
+      class:list={['plate-frame-btn', ratioClass, finale ? 'finale-frame-btn' : '']}
+      data-reveal={!priority ? plate.revealDirection : undefined}
+      data-darkroom-open={plate.index - 1}
+      data-lightbox-src={lightboxAsset.src}
+      data-lightbox-width={lightboxAsset.attributes.width}
+      data-lightbox-height={lightboxAsset.attributes.height}
+      data-lightbox-title={`${plate.plateNumber}: ${plate.title}`}
+      data-lightbox-alt={plate.alt}
+      data-lightbox-capped={plate.maxDisplayWidth ? 'true' : 'false'}
+      aria-label={`Open ${plate.plateNumber}: ${plate.title} in Darkroom View`}
+    >
+      <picture>
+        <source type="image/avif" srcset={avifSet.join(', ')} sizes={sizes} />
+        <source type="image/webp" srcset={webpSet.join(', ')} sizes={sizes} />
+        <source type="image/jpeg" srcset={jpegSet.join(', ')} sizes={sizes} />
+        <img
+          src={fallbackJpeg.src}
+          width={fallbackW}
+          height={fallbackH}
+          alt={plate.alt}
+          loading={priority ? 'eager' : 'lazy'}
+          decoding={priority ? 'sync' : 'async'}
+          fetchpriority={priority ? 'high' : 'auto'}
+          data-dhk-img={!finale ? 'true' : undefined}
+          style={`object-position: ${plate.objectPosition};`}
+        />
+      </picture>
+    </button>
+
+    {
+      plate.isStudyAnchor && (
+        <div class="viewfinder-guides" data-viewfinder-guides aria-hidden="true">
+          <span class="vf-bracket vf-bracket--tl" data-vf-bracket="tl" />
+          <span class="vf-bracket vf-bracket--tr" data-vf-bracket="tr" />
+          <span class="vf-bracket vf-bracket--bl" data-vf-bracket="bl" />
+          <span class="vf-bracket vf-bracket--br" data-vf-bracket="br" />
+          <span class="vf-tick vf-tick--top" data-vf-tick="h" />
+          <span class="vf-tick vf-tick--bottom" data-vf-tick="h" />
+          <span class="vf-tick vf-tick--left" data-vf-tick="v" />
+          <span class="vf-tick vf-tick--right" data-vf-tick="v" />
+        </div>
+      )
+    }
+  </div>
+
+  <figcaption class="plate-telemetry">
+    <p class="plate-id-line">{plate.plateNumber}: {plate.title}</p>
+    <details class="plate-details">
+      <summary class="plate-note-toggle">+ Note</summary>
+      <p class="plate-note-body">{plate.curatorialNote}</p>
+    </details>
+  </figcaption>
+</figure>

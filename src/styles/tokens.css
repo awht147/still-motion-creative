@@ -1,0 +1,103 @@
+/* Hallmark · shape: exhibition · theme: custom · genre: editorial · surface: absolute · mode: dark-stone-white · signature: lenticular opener and 3D corridor */
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 · 8-strip lenticular opener, 3D Z-depth scroll corridor, and repeatable time-based reveals */
+
+@font-face {
+  font-family: 'Jost';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/jost-latin-500.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Jost';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/jost-latin-600.woff2') format('woff2');
+}
+
+:root {
+  /* Act I: Darkroom Opener & Overlays */
+  --surface-void: #09090b;
+  --surface-elevated: #121216;
+  --surface-control: #1a1a1f;
+  --surface-rail: rgba(9, 9, 11, 0.9);
+  --ink-primary: #f4f1ea;
+  --ink-opener: #f7f4ee;
+  --ink-secondary: #c9c4ba;
+  --ink-muted: #9a948b;
+  --accent-orange: #ec5b13;
+  --accent-gold: #c5a059;
+  --gold-hairline: rgba(197, 160, 89, 0.55);
+  --gold-tick: rgba(197, 160, 89, 0.35);
+  --gold-reg-line: rgba(197, 160, 89, 0.08);
+  --gold-grain: rgba(244, 241, 234, 0.35);
+  --shaft-gold-a: rgba(232, 168, 56, 0.24);
+  --shaft-gold-b: rgba(217, 130, 43, 0.12);
+  --twinkle-gold-a: rgba(232, 162, 42, 0.42);
+  --twinkle-gold-b: rgba(217, 130, 43, 0.24);
+  --node-halo: rgba(217, 155, 38, 0.2);
+  --thread-glow: rgba(236, 91, 19, 0.26);
+  --border-hairline: rgba(244, 241, 234, 0.16);
+  --border-strong: rgba(244, 241, 234, 0.38);
+  --backdrop-scrim: rgba(9, 9, 11, 0.95);
+
+  /* Act II: Warm Gallery Stone (Studies 01–04) */
+  --surface-stone: #ebe7df;
+  --surface-stone-elevated: #e1dcd2;
+  --surface-stone-rail: rgba(235, 231, 223, 0.92);
+  --ink-stone-primary: #141413;
+  --ink-stone-secondary: #3e3c37;
+  --ink-stone-muted: #5a5750;
+  --accent-stone-signal: #9a3405;
+  --border-stone-hairline: rgba(20, 20, 19, 0.16);
+  --border-stone-strong: rgba(20, 20, 19, 0.42);
+
+  /* Act III: Pure White Finale */
+  --surface-light: #ffffff;
+  --surface-light-muted: #f5f3ee;
+  --ink-light-primary: #141413;
+  --ink-light-secondary: #4a4843;
+  --ink-light-muted: #5a5750;
+  --accent-light-signal: #9a3405;
+  --border-light-hairline: rgba(20, 20, 19, 0.16);
+  --border-light-strong: rgba(20, 20, 19, 0.42);
+
+  /* Typography */
+  --font-display: 'Newsreader', Georgia, 'Times New Roman', serif;
+  --font-geometric: 'Jost', sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Type scale */
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-base: 1rem;
+  --text-lg: 1.25rem;
+  --text-xl: clamp(1.5rem, 2.2vw, 2.125rem);
+  --text-chapter: clamp(2.85rem, 8.6vw, 8.25rem);
+  --text-curtain-hero: clamp(3.5rem, 10vw, 11rem);
+  --text-ribbon: clamp(2.4rem, 6.2vw, 5.5rem);
+  --text-display: clamp(3rem, 7.5vw, 6.75rem);
+
+  /* 4px spacing scale */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --space-8: 2rem;
+  --space-10: 2.5rem;
+  --space-12: 3rem;
+  --space-16: 4rem;
+  --space-20: 5rem;
+  --space-24: 6rem;
+  --space-32: 8rem;
+
+  /* Layout */
+  --container-max: 84rem;
+  --gutter: clamp(1rem, 3vw, 2.5rem);
+  --grid-gap: clamp(1rem, 2.4vw, 2.25rem);
+  --radius-none: 0px;
+
+}

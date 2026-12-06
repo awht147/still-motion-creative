@@ -1,0 +1,193 @@
+---
+import { getImage } from 'astro:assets';
+import { COMPARATOR_PLATES, STUDIES, type ExhibitionPlate } from '../data/exhibition';
+
+const motionPlate = COMPARATOR_PLATES.motion;
+const stillPlate = COMPARATOR_PLATES.still;
+const study01 = STUDIES[0];
+
+const buildSet = async (plate: ExhibitionPlate) => {
+  const widths = [640, 1024, 1440, 1920];
+  const sizes = '100vw';
+  const avif = await Promise.all(
+    widths.map(async (w) => `${(await getImage({ src: plate.image, width: w, format: 'avif', quality: 68 })).src} ${w}w`)
+  );
+  const webp = await Promise.all(
+    widths.map(async (w) => `${(await getImage({ src: plate.image, width: w, format: 'webp', quality: 82 })).src} ${w}w`)
+  );
+  const jpeg = await Promise.all(
+    widths.map(async (w) => `${(await getImage({ src: plate.image, width: w, format: 'jpeg', quality: 82 })).src} ${w}w`)
+  );
+  const fallback = await getImage({ src: plate.image, width: 1440, format: 'jpeg', quality: 82 });
+  return {
+    avifSrcset: avif.join(', '),
+    webpSrcset: webp.join(', '),
+    jpegSrcset: jpeg.join(', '),
+    fallbackSrc: fallback.src,
+    sizes,
+    width: 1440,
+    height: Math.round(1440 / plate.aspectRatio),
+  };
+};
+
+const motionSet = await buildSet(motionPlate);
+const stillSet = await buildSet(stillPlate);
+---
+
+<section
+  id={study01.id}
+  class="shutter-hero"
+  aria-labelledby="hero-heading"
+>
+  <div class="shutter-sticky-viewport" data-shutter-viewport>
+    <div class="shutter-meta-band" data-hero-chrome>
+      <div class="shell shutter-meta-inner">
+        <p class="shutter-study-tag">
+          {study01.numberLabel}: {study01.title} (01 to 04)
+        </p>
+        <p class="hero-lead">
+          Fourteen photographs tracing athletic stillness, shutter velocity, and suspended form.
+        </p>
+      </div>
+    </div>
+
+    <h1 id="hero-heading" class="hero-curtain-wordmark" data-curtain-wordmark aria-label="Still / Motion">
+      <span class="hero-word hero-word--still" data-curtain-word aria-hidden="true">STILL</span>
+      <svg class="hero-gold-slash" data-curtain-slash viewBox="0 0 24 80" aria-hidden="true">
+        <defs>
+          <linearGradient id="slash-metal" x2="1" y2="1">
+            <stop offset="0" stop-color="currentColor" />
+            <stop offset=".44" stop-color="currentColor" stop-opacity=".78" />
+            <stop offset=".62" stop-color="currentColor" />
+            <stop offset="1" stop-color="currentColor" />
+          </linearGradient>
+        </defs>
+        <path d="M17 0H24L7 80H0Z" fill="url(#slash-metal)" />
+        <path class="hero-slash-grain" d="M19 4L4 75M21 9L6 79" />
+      </svg>
+      <span class="hero-word hero-word--motion" data-curtain-word aria-hidden="true">MOTION</span>
+    </h1>
+
+    <div class="hero-morph-box" data-curtain-morph aria-hidden="true">
+      <div class="hero-morph-veil" data-curtain-veil></div>
+      <div class="hero-morph-lockup" data-curtain-lockup>
+        <span class="hero-morph-word hero-morph-word--still" data-curtain-subword="still">STILL</span>
+        <svg class="hero-morph-slash" data-curtain-morph-slash viewBox="0 0 24 80" aria-hidden="true">
+          <path
+            class="hero-morph-slash-path"
+            data-morph-slash-path
+            pathLength="1"
+            d="M3.5 78L20.5 2"
+            stroke="url(#slash-metal)"
+            stroke-width="6.5"
+            stroke-linecap="butt"
+            fill="none"
+          />
+        </svg>
+        <span class="hero-morph-word hero-morph-word--motion" data-curtain-subword="motion">MOTION</span>
+      </div>
+    </div>
+
+    <div class="shutter-stage-frame" data-shutter-frame>
+      <div
+        class="shutter-stage"
+        id="shutter-stage"
+        role="button"
+        tabindex="0"
+        aria-pressed="false"
+        aria-label="Lock sharp Still photograph or return to Motion"
+      >
+        <div class="shutter-media" data-shutter-media>
+          <figure id={motionPlate.id} class="shutter-layer shutter-layer--motion">
+            <picture>
+              <source type="image/avif" srcset={motionSet.avifSrcset} sizes={motionSet.sizes} />
+              <source type="image/webp" srcset={motionSet.webpSrcset} sizes={motionSet.sizes} />
+              <source type="image/jpeg" srcset={motionSet.jpegSrcset} sizes={motionSet.sizes} />
+              <img
+                src={motionSet.fallbackSrc}
+                width={motionSet.width}
+                height={motionSet.height}
+                alt={motionPlate.alt}
+                loading="eager"
+                decoding="sync"
+                fetchpriority="high"
+                style={`object-position: ${motionPlate.objectPosition};`}
+              />
+            </picture>
+          </figure>
+
+          <figure
+            id={stillPlate.id}
+            class="shutter-layer shutter-layer--still"
+            data-shutter-still
+          >
+            <picture>
+              <source type="image/avif" srcset={stillSet.avifSrcset} sizes={stillSet.sizes} />
+              <source type="image/webp" srcset={stillSet.webpSrcset} sizes={stillSet.sizes} />
+              <source type="image/jpeg" srcset={stillSet.jpegSrcset} sizes={stillSet.sizes} />
+              <img
+                src={stillSet.fallbackSrc}
+                width={stillSet.width}
+                height={stillSet.height}
+                alt={stillPlate.alt}
+                loading="eager"
+                decoding="async"
+                style={`object-position: ${stillPlate.objectPosition};`}
+              />
+            </picture>
+          </figure>
+        </div>
+        <div class="focus-loupe" data-focus-loupe aria-hidden="true">
+          <span class="loupe-bracket loupe-bracket--tl"></span>
+          <span class="loupe-bracket loupe-bracket--tr"></span>
+          <span class="loupe-bracket loupe-bracket--bl"></span>
+          <span class="loupe-bracket loupe-bracket--br"></span>
+          <span class="loupe-readout">1/1000s</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="shutter-rail-wrap" data-hero-chrome>
+      <div class="shell">
+      <div class="shutter-rail">
+        <div class="comparator-toggle-group" role="group" aria-label="Shutter pole lock">
+          <button
+            type="button"
+            class="comparator-toggle-btn"
+            data-comparator-pole="motion"
+            aria-pressed="true"
+          >
+            Motion
+          </button>
+          <button
+            type="button"
+            class="comparator-toggle-btn"
+            data-comparator-pole="still"
+            aria-pressed="false"
+          >
+            Still
+          </button>
+        </div>
+
+        <div class="shutter-rail-meta">
+          <span class="comparator-readout" data-comparator-label>
+            01 / 14: MOTION
+          </span>
+          <span class="shutter-hint">Toggle Motion or Still pole</span>
+          <button type="button" class="hairline-btn" data-comparator-inspect>
+            Inspect
+          </button>
+          <details class="plate-details">
+            <summary class="plate-note-toggle">+ Notes (01, 02)</summary>
+            <p class="plate-note-body">
+              <strong>01, Kinetic Void:</strong> {motionPlate.curatorialNote}
+              <br />
+              <strong>02, Frozen Gravity:</strong> {stillPlate.curatorialNote}
+            </p>
+          </details>
+        </div>
+      </div>
+    </div>
+  </div>
+  </div>
+</section>

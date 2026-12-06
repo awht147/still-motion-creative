@@ -1,0 +1,47 @@
+---
+import '@fontsource/newsreader/400.css';
+import '@fontsource/newsreader/500.css';
+import '@fontsource/ibm-plex-mono/400.css';
+import '@fontsource/ibm-plex-mono/500.css';
+import { motionCSS } from '../lib/motion';
+import '../styles/tokens.css';
+import '../styles/exhibition.css';
+
+interface Props {
+  title: string;
+  description: string;
+}
+
+const { title, description } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en" style={motionCSS}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content={description} />
+    <meta name="color-scheme" content="dark light" />
+    <link rel="preload" href="/fonts/jost-latin-600.woff2" as="font" type="font/woff2" crossorigin />
+    <title>{title}</title>
+    <script is:inline>
+      document.documentElement.classList.add('js-enabled');
+      if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        document.documentElement.classList.add('is-curtain-pending');
+      }
+    </script>
+  </head>
+  <body id="top">
+    <a class="skip-link" href="#exhibition-main">Skip to exhibition</a>
+    <slot />
+    <script>
+      import '../scripts/exhibition.ts';
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  html, body {
+    overflow-x: clip;
+  }
+</style>

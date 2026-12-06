@@ -1,0 +1,309 @@
+---
+import { getImage } from 'astro:assets';
+import { PLATES, STUDIES } from '../data/exhibition';
+
+const plateItems = await Promise.all(
+  PLATES.map(async (plate) => {
+    const thumb = await getImage({
+      src: plate.image,
+      width: 480,
+      format: 'webp',
+      quality: 82,
+    });
+    const full = await getImage({
+      src: plate.image,
+      width: plate.maxDisplayWidth ? Math.min(plate.maxDisplayWidth, 1536) : 1920,
+      format: 'webp',
+      quality: 86,
+    });
+    return {
+      ...plate,
+      thumbSrc: thumb.src,
+      fullSrc: full.src,
+      fullWidth: full.attributes.width,
+      fullHeight: full.attributes.height,
+      targetHref: `#${plate.id}`,
+      toneLabel: plate.tone === 'monochrome' ? 'Monochrome' : 'Color',
+    };
+  })
+);
+---
+
+<dialog
+  id="index-dialog"
+  class="exhibition-dialog index-overlay-dialog"
+  aria-labelledby="index-dialog-title"
+>
+  <div class="kaleida-shell">
+    <div class="kaleida-top">
+      <div>
+        <h2 id="index-dialog-title" class="kaleida-title">Exhibition Index (14)</h2>
+        <p class="kaleida-hint">Hover or use ↑ / ↓ arrows, Enter to jump to plate</p>
+      </div>
+      <button type="button" class="hairline-btn kaleida-close-btn" data-dialog-close>
+        Close (Esc)
+      </button>
+    </div>
+
+    <div class="kaleida-body">
+      <div class="kaleida-list" data-kaleida-list role="group" aria-label="Fourteen exhibition plates">
+        {
+          plateItems.map((plate, i) => (
+            <div
+              class:list={['kaleida-row', i === 0 ? 'is-active' : '']}
+              data-kaleida-row={i}
+              data-jump-target={plate.targetHref}
+              data-preview-src={plate.fullSrc}
+              data-preview-width={plate.fullWidth}
+              data-preview-height={plate.fullHeight}
+              data-preview-capped={plate.maxDisplayWidth ? 'true' : 'false'}
+              data-preview-title={`${plate.plateNumber}: ${plate.title}`}
+              data-preview-meta={`${plate.studyLabel} · ${plate.aspectFamily} ${plate.toneLabel}`}
+              data-preview-alt={plate.alt}
+            >
+              <span class="kaleida-accent-bar" aria-hidden="true" />
+              <button type="button" class="kaleida-row-plate" data-kaleida-plate>
+                <span class="kaleida-row-num">{plate.plateNumber}</span>
+                <span class="kaleida-row-title">{plate.title}</span>
+                <span class="kaleida-row-study">{plate.studyLabel}</span>
+                <span class="kaleida-row-thumb" aria-hidden="true">
+                  <img
+                    src={plate.thumbSrc}
+                    alt=""
+                    width="112"
+                    height="84"
+                    loading="lazy"
+                    decoding="async"
+                  />
+                </span>
+              </button>
+              <button type="button" class="kaleida-viewfinder" aria-label={`Jump to ${plate.plateNumber}: ${plate.title}`}>
+                <svg class="kaleida-vf-brackets" width="34" height="34" viewBox="0 0 34 34" fill="none" aria-hidden="true">
+                  <path class="kaleida-corner kaleida-corner--tl" d="M2 11V2H11" />
+                  <path class="kaleida-corner kaleida-corner--tr" d="M23 2H32V11" />
+                  <path class="kaleida-corner kaleida-corner--bl" d="M2 23V32H11" />
+                  <path class="kaleida-corner kaleida-corner--br" d="M23 32H32V23" />
+                </svg>
+                <span class="kaleida-arrow-track" aria-hidden="true">
+                  <svg class="kaleida-arrow-glyph kaleida-arrow-glyph--out" width="16" height="16" viewBox="0 0 16 16" fill="none">
+                    <path d="M2.5 8H13M9.5 4L13.5 8L9.5 12" />
+                  </svg>
+                  <svg class="kaleida-arrow-glyph kaleida-arrow-glyph--in" width="16" height="16" viewBox="0 0 16 16" fill="none">
+                    <path d="M2.5 8H13M9.5 4L13.5 8L9.5 12" />
+                  </svg>
+                </span>
+              </button>
+            </div>
+          ))
+        }
+      </div>
+
+      <aside class="kaleida-preview-stage" aria-live="polite">
+        <div class="kaleida-preview-frame" data-kaleida-frame>
+          <img
+            id="kaleida-preview-img"
+            class="kaleida-preview-img"
+            src={plateItems[0].fullSrc}
+            width={plateItems[0].fullWidth}
+            height={plateItems[0].fullHeight}
+            alt={plateItems[0].alt}
+          />
+          <img
+            id="kaleida-preview-wipe"
+            class="kaleida-preview-img kaleida-preview-wipe"
+            src={plateItems[0].fullSrc}
+            width={plateItems[0].fullWidth}
+            height={plateItems[0].fullHeight}
+            alt=""
+            aria-hidden="true"
+          />
+        </div>
+        <div class="kaleida-preview-footer">
+          <p id="kaleida-preview-title" class="kaleida-preview-title">
+            {plateItems[0].plateNumber}: {plateItems[0].title}
+          </p>
+          <p id="kaleida-preview-meta" class="kaleida-preview-meta">
+            {plateItems[0].studyLabel} · {plateItems[0].aspectFamily} Color
+          </p>
+        </div>
+      </aside>
+    </div>
+  </div>
+</dialog>
+
+<aside
+  id="notes-panel"
+  class="notes-column"
+  data-notes-panel
+  hidden
+  aria-labelledby="notes-panel-title"
+>
+  <div class="notes-column-header" data-notes-chrome>
+    <h2 id="notes-panel-title" class="notes-column-title">NOTES</h2>
+    <button type="button" class="hairline-btn notes-close-btn" data-notes-close aria-label="Close curatorial notes">
+      CLOSE [×]
+    </button>
+  </div>
+  <div class="notes-column-body" data-notes-body>
+    {
+      STUDIES.map((study) => {
+        const studyPlates = plateItems.filter((p) => p.studyId === study.id);
+        return (
+          <section class="notes-study-group">
+            <div class="notes-study-head" data-notes-item>
+              <h3 class="notes-study-title">
+                {study.numberLabel}: {study.title}
+              </h3>
+              <p class="notes-study-intro">{study.curatorialIntro}</p>
+            </div>
+            {studyPlates.map((plate) => (
+              <button
+                type="button"
+                class="notes-plate-row"
+                data-notes-item
+                data-notes-jump={plate.id}
+                aria-label={`Jump to ${plate.plateNumber}: ${plate.title}`}
+              >
+                <span class="notes-plate-text">
+                  <span class="notes-plate-label">
+                    {plate.plateNumber}: {plate.title}
+                  </span>
+                  <span class="notes-plate-copy">{plate.curatorialNote}</span>
+                </span>
+                <span class="kaleida-viewfinder notes-viewfinder" aria-hidden="true">
+                  <svg class="kaleida-vf-brackets" width="34" height="34" viewBox="0 0 34 34" fill="none">
+                    <path class="kaleida-corner kaleida-corner--tl" d="M2 11V2H11" />
+                    <path class="kaleida-corner kaleida-corner--tr" d="M23 2H32V11" />
+                    <path class="kaleida-corner kaleida-corner--bl" d="M2 23V32H11" />
+                    <path class="kaleida-corner kaleida-corner--br" d="M23 32H32V23" />
+                  </svg>
+                  <span class="kaleida-arrow-track">
+                    <svg class="kaleida-arrow-glyph kaleida-arrow-glyph--out" width="16" height="16" viewBox="0 0 16 16" fill="none">
+                      <path d="M2.5 8H13M9.5 4L13.5 8L9.5 12" />
+                    </svg>
+                    <svg class="kaleida-arrow-glyph kaleida-arrow-glyph--in" width="16" height="16" viewBox="0 0 16 16" fill="none">
+                      <path d="M2.5 8H13M9.5 4L13.5 8L9.5 12" />
+                    </svg>
+                  </span>
+                </span>
+              </button>
+            ))}
+          </section>
+        );
+      })
+    }
+  </div>
+</aside>
+
+<dialog
+  id="lightbox-dialog"
+  class="exhibition-dialog lightbox-dialog"
+  aria-labelledby="lightbox-caption"
+  data-plates-json={JSON.stringify(
+    plateItems.map((p) => ({
+      id: p.id,
+      plateNumber: p.plateNumber,
+      title: p.title,
+      studyLabel: p.studyLabel,
+      aspectFamily: p.aspectFamily,
+      tone: p.tone === 'monochrome' ? 'Monochrome' : 'Color',
+      alt: p.alt,
+      curatorialNote: p.curatorialNote,
+      src: p.fullSrc,
+      width: p.fullWidth,
+      height: p.fullHeight,
+      capped: Boolean(p.maxDisplayWidth),
+    }))
+  )}
+>
+  <div class="lightbox-panel" data-darkroom-panel>
+    <div class="lightbox-top">
+      <div class="darkroom-heading-group">
+        <span id="darkroom-counter" class="darkroom-counter">{plateItems[0].plateNumber}</span>
+        <span id="darkroom-study" class="darkroom-study">{plateItems[0].studyLabel}</span>
+        <h2 id="lightbox-caption" class="lightbox-caption-text">{plateItems[0].title}</h2>
+      </div>
+      <div class="darkroom-top-actions">
+        <button
+          type="button"
+          class="hairline-btn"
+          id="darkroom-note-btn"
+          aria-expanded="false"
+          aria-controls="darkroom-note-panel"
+        >
+          + Note
+        </button>
+        <button type="button" class="hairline-btn" data-dialog-close>Close (Esc)</button>
+      </div>
+    </div>
+
+    <div class="lightbox-stage" data-darkroom-stage>
+      <button
+        type="button"
+        class="darkroom-chevron darkroom-chevron--prev"
+        id="lightbox-edge-prev"
+        aria-label="Previous plate"
+      >
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M10.5 3L5.5 8L10.5 13" stroke="currentColor" stroke-width="1.25" />
+        </svg>
+      </button>
+
+      <div class="darkroom-slot darkroom-slot--back" data-darkroom-back>
+        <img
+          id="lightbox-image"
+          class="lightbox-img"
+          src={plateItems[0].fullSrc}
+          width={plateItems[0].fullWidth}
+          height={plateItems[0].fullHeight}
+          alt={plateItems[0].alt}
+        />
+      </div>
+
+      <div class="darkroom-slot darkroom-slot--front" data-darkroom-front aria-hidden="true">
+        <img
+          id="lightbox-image-front"
+          class="lightbox-img"
+          src={plateItems[0].fullSrc}
+          width={plateItems[0].fullWidth}
+          height={plateItems[0].fullHeight}
+          alt=""
+        />
+      </div>
+
+      <button
+        type="button"
+        class="darkroom-chevron darkroom-chevron--next"
+        id="lightbox-edge-next"
+        aria-label="Next plate"
+      >
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <path d="M5.5 3L10.5 8L5.5 13" stroke="currentColor" stroke-width="1.25" />
+        </svg>
+      </button>
+
+      <aside id="darkroom-note-panel" class="darkroom-note-panel" hidden>
+        <p id="darkroom-note-copy" class="darkroom-note-copy">
+          {plateItems[0].curatorialNote}
+        </p>
+      </aside>
+    </div>
+
+    <div class="lightbox-bottom">
+      <p id="lightbox-alt-note" class="lightbox-meta-text">
+        {plateItems[0].fullWidth}×{plateItems[0].fullHeight} · {plateItems[0].aspectFamily} Color
+      </p>
+      <div class="lightbox-nav">
+        <button type="button" class="hairline-btn" id="lightbox-prev">Prev</button>
+        <button type="button" class="hairline-btn" id="lightbox-next">Next</button>
+      </div>
+    </div>
+  </div>
+</dialog>
+
+<style>
+  .lightbox-caption-text {
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+</style>

@@ -1,0 +1,335 @@
+---
+import ExhibitionLayout from '../layouts/ExhibitionLayout.astro';
+import ExhibitionPlate from '../components/ExhibitionPlate.astro';
+import WrestlingComparator from '../components/WrestlingComparator.astro';
+import ExhibitionDrawers from '../components/ExhibitionDrawers.astro';
+import { PLATES, STUDIES } from '../data/exhibition';
+
+const [
+  _p01,
+  _p02,
+  p03,
+  p04,
+  p05,
+  p06,
+  p07,
+  p08,
+  p09,
+  p10,
+  p11,
+  p12,
+  p13,
+  p14,
+] = PLATES;
+
+const [study01, study02, study03, study04, finale] = STUDIES;
+---
+
+<ExhibitionLayout
+  title="Still / Motion: Creative Photography Exhibition by CJ Ho"
+  description="An independent digital photography exhibition exploring athletic stillness, kinetic motion blur, and suspended form across fourteen curated plates."
+>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a href="#top" class="brand-mark">Still <span class="brand-slash">/</span> Motion</a>
+      <nav class="header-actions" aria-label="Exhibition navigation">
+        <button type="button" class="hairline-btn" data-open-index-nav>
+          Index (14)
+        </button>
+        <button type="button" class="hairline-btn" data-notes-trigger aria-expanded="false" aria-controls="notes-panel">
+          Notes
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <div class="shutter-stone-backdrop" data-stone-backdrop aria-hidden="true"></div>
+  <div class="light-shafts" aria-hidden="true">
+    <span class="light-shaft light-shaft--1"></span>
+    <span class="light-shaft light-shaft--2"></span>
+    <span class="light-shaft light-shaft--3"></span>
+    <span class="canopy-twinkle canopy-twinkle--1"></span>
+    <span class="canopy-twinkle canopy-twinkle--2"></span>
+    <span class="canopy-twinkle canopy-twinkle--3"></span>
+    <span class="canopy-twinkle canopy-twinkle--4"></span>
+    <span class="canopy-twinkle canopy-twinkle--5"></span>
+  </div>
+  <canvas class="dust-motes-canvas" data-dust-canvas aria-hidden="true"></canvas>
+  <div class="archival-grain" aria-hidden="true"></div>
+  <div class="registration-grid" aria-hidden="true">
+    <div class="reg-rail reg-rail--left">
+      <div class="reg-track" data-reg-track>
+        {Array.from({ length: 6 }, () => (
+          <svg class="reg-cross" width="8" height="8" viewBox="0 0 8 8" fill="none">
+            <path d="M4 0V8M0 4H8" stroke="currentColor" stroke-width="1" />
+          </svg>
+        ))}
+      </div>
+    </div>
+    <div class="reg-rail reg-rail--right">
+      <div class="reg-track" data-reg-track>
+        {Array.from({ length: 6 }, () => (
+          <svg class="reg-cross" width="8" height="8" viewBox="0 0 8 8" fill="none">
+            <path d="M4 0V8M0 4H8" stroke="currentColor" stroke-width="1" />
+          </svg>
+        ))}
+      </div>
+    </div>
+  </div>
+
+  <aside class="exposure-ruler" data-exposure-ruler aria-hidden="true">
+    <div class="exposure-ticks">
+      {Array.from({ length: 21 }, (_, i) => (
+        <span class:list={['exposure-tick', i % 5 === 0 ? 'is-major' : '']} />
+      ))}
+    </div>
+    <div class="exposure-needle" data-exposure-needle>
+      <span class="exposure-needle-readout" data-exposure-readout>00%</span>
+      <span class="exposure-needle-line" />
+    </div>
+  </aside>
+
+  <main id="exhibition-main">
+    <div class="exposure-thread-layer" data-exposure-thread aria-hidden="true">
+      <svg class="exposure-thread-svg" data-thread-svg viewBox="0 0 1440 3200" preserveAspectRatio="xMidYMid slice">
+        <defs>
+          <linearGradient id="thread-fade-grad" data-thread-fade gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="0" y2="120">
+            <stop offset="0%" stop-color="#ffffff" stop-opacity="1" />
+            <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+          </linearGradient>
+          <mask id="thread-tip-mask" maskUnits="userSpaceOnUse">
+            <rect x="0" y="0" width="100%" height="100%" fill="url(#thread-fade-grad)" />
+          </mask>
+        </defs>
+        <g mask="url(#thread-tip-mask)">
+          <path
+            class="thread-path thread-path--glow"
+            data-thread-glow
+            d="M 720 0 C 1200 320, 240 660, 740 980"
+            fill="none"
+            stroke-linecap="round"
+            vector-effect="non-scaling-stroke"
+          />
+          <path
+            class="thread-path thread-path--ghost"
+            data-thread-ghost
+            d="M 710 0 C 1190 320, 230 660, 730 980"
+            fill="none"
+            stroke-linecap="round"
+            vector-effect="non-scaling-stroke"
+          />
+          <path
+            class="thread-path thread-path--ghost"
+            data-thread-ghost
+            d="M 730 0 C 1210 320, 250 660, 750 980"
+            fill="none"
+            stroke-linecap="round"
+            vector-effect="non-scaling-stroke"
+          />
+          <path
+            class="thread-path thread-path--primary"
+            data-thread-primary
+            d="M 720 0 C 1200 320, 240 660, 740 980"
+            fill="none"
+            stroke-linecap="round"
+            vector-effect="non-scaling-stroke"
+          />
+        </g>
+      </svg>
+      <div class="exposure-thread-halo" data-thread-halo></div>
+    </div>
+
+    <!-- Act I: Darkroom Opener (#09090B) -->
+    <WrestlingComparator />
+
+    <!-- Act II: Warm Gallery Stone (#EBE7DF) Studies 01–04 -->
+    <div class="stone-gallery" data-light-zone>
+      <section class="study-section study-section--first-stone" aria-labelledby="study-01-heading">
+        <div class="horizon-split" data-horizon-split aria-hidden="true">
+          <div class="horizon-mask horizon-mask--top">
+            <span class="horizon-word horizon-word--solid" data-horizon-top>SUSPENSION</span>
+          </div>
+          <div class="horizon-line" data-horizon-line></div>
+          <div class="horizon-mask horizon-mask--bottom">
+            <span class="horizon-word horizon-word--outline" data-horizon-bottom>BLUR</span>
+          </div>
+        </div>
+        <div class="shell">
+          <header class="study-header">
+            <h2 id="study-01-heading" class="study-title" data-chapter-drift>{study01.title}</h2>
+          </header>
+
+          <div class="editorial-grid">
+            <ExhibitionPlate
+              plate={p03}
+              className="col-1-7"
+              sizes="(max-width: 900px) 100vw, 58vw"
+            />
+            <ExhibitionPlate
+              plate={p04}
+              className="col-6-12"
+              sizes="(max-width: 900px) 100vw, 58vw"
+            />
+          </div>
+        </div>
+      </section>
+
+      <!-- Study 02: Below vs. Above -->
+      <section id={study02.id} class="study-section" aria-labelledby="study-02-heading">
+        <div class="horizon-split" data-horizon-split aria-hidden="true">
+          <div class="horizon-mask horizon-mask--top">
+            <span class="horizon-word horizon-word--solid" data-horizon-top>BELOW</span>
+          </div>
+          <div class="horizon-line" data-horizon-line></div>
+          <div class="horizon-mask horizon-mask--bottom">
+            <span class="horizon-word horizon-word--outline" data-horizon-bottom>ABOVE</span>
+          </div>
+        </div>
+        <div class="shell">
+          <header class="study-header">
+            <h2 id="study-02-heading" class="study-title" data-chapter-drift>{study02.title}</h2>
+          </header>
+
+          <div class="editorial-grid">
+            <ExhibitionPlate
+              plate={p05}
+              className="col-1-5"
+              sizes="(max-width: 900px) 100vw, 42vw"
+            />
+            <ExhibitionPlate
+              plate={p06}
+              className="col-6-12-offset"
+              sizes="(max-width: 900px) 100vw, 58vw"
+            />
+          </div>
+        </div>
+      </section>
+
+      <!-- Study 03: Gravity & Apex -->
+      <section id={study03.id} class="study-section" aria-labelledby="study-03-heading">
+        <div class="horizon-split" data-horizon-split aria-hidden="true">
+          <div class="horizon-mask horizon-mask--top">
+            <span class="horizon-word horizon-word--solid" data-horizon-top>GRAVITY</span>
+          </div>
+          <div class="horizon-line" data-horizon-line></div>
+          <div class="horizon-mask horizon-mask--bottom">
+            <span class="horizon-word horizon-word--outline" data-horizon-bottom>APEX</span>
+          </div>
+        </div>
+        <div class="shell">
+          <header class="study-header">
+            <h2 id="study-03-heading" class="study-title" data-chapter-drift>{study03.title}</h2>
+          </header>
+
+          <div class="editorial-grid">
+            <ExhibitionPlate
+              plate={p07}
+              className="col-1-5"
+              sizes="(max-width: 900px) 100vw, 42vw"
+            />
+            <div class="col-6-12-offset stacked-pair">
+              <ExhibitionPlate
+                plate={p08}
+                sizes="(max-width: 900px) 100vw, 58vw"
+              />
+              <ExhibitionPlate
+                plate={p09}
+                sizes="(max-width: 900px) 100vw, 58vw"
+              />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Study 04: Silence & Eruption -->
+      <section id={study04.id} class="study-section" aria-labelledby="study-04-heading">
+        <div class="horizon-split" data-horizon-split aria-hidden="true">
+          <div class="horizon-mask horizon-mask--top">
+            <span class="horizon-word horizon-word--solid" data-horizon-top>SILENCE</span>
+          </div>
+          <div class="horizon-line" data-horizon-line></div>
+          <div class="horizon-mask horizon-mask--bottom">
+            <span class="horizon-word horizon-word--outline" data-horizon-bottom>ERUPTION</span>
+          </div>
+        </div>
+        <div class="shell">
+          <header class="study-header">
+            <h2 id="study-04-heading" class="study-title" data-chapter-drift>{study04.title}</h2>
+          </header>
+
+          <div class="editorial-grid">
+            <ExhibitionPlate
+              plate={p10}
+              className="col-1-8"
+              sizes="(max-width: 900px) 100vw, 66vw"
+            />
+            <ExhibitionPlate
+              plate={p11}
+              className="col-5-12"
+              sizes="(max-width: 900px) 100vw, 66vw"
+            />
+            <ExhibitionPlate
+              plate={p12}
+              className="col-1-6"
+              sizes="(max-width: 900px) 100vw, 48vw"
+            />
+            <ExhibitionPlate
+              plate={p13}
+              className="col-7-12"
+              sizes="(max-width: 900px) 100vw, 48vw"
+            />
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- Act III: Pure White Finale Chamber (#FFFFFF) -->
+    <section
+      id={finale.id}
+      class="finale-section"
+      aria-labelledby="finale-heading"
+      data-light-zone
+    >
+      <div class="shell">
+        <header class="study-header">
+          <div class="study-meta-row">
+            <p class="study-meta">{finale.numberLabel}, Plate 14</p>
+            <p class="study-subtitle">{finale.subtitle}</p>
+          </div>
+          <h2 id="finale-heading" class="study-title" data-chapter-drift>{finale.title}</h2>
+        </header>
+
+        <div class="finale-stage">
+          <ExhibitionPlate
+            plate={p14}
+            className="finale-vessel-col"
+            sizes="(max-width: 900px) 100vw, 42vw"
+            finale={true}
+          />
+          <aside class="finale-colophon">
+            <p class="colophon-text">
+              Still / Motion pairs slow-shutter velocity with arrested form across fourteen plates by CJ Ho.
+            </p>
+            <div class="colophon-actions">
+              <button
+                type="button"
+                class="hairline-btn finale-btn"
+                data-open-index-nav
+              >
+                Index (14)
+              </button>
+              <a href="#top" class="hairline-btn finale-btn">Return to Study 01</a>
+            </div>
+          </aside>
+        </div>
+
+        <footer class="finale-footer-bar">
+          <span>CJ Ho, Still / Motion</span>
+          <span>14 archival plates</span>
+        </footer>
+      </div>
+    </section>
+  </main>
+
+  <ExhibitionDrawers />
+</ExhibitionLayout>
