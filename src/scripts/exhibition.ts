@@ -67,9 +67,11 @@ function initOpeningCurtain(onSettledOrInterrupted: () => void) {
   const shutterMedia = document.querySelector<HTMLElement>('[data-shutter-media]');
   const morphBox = document.querySelector<HTMLElement>('[data-curtain-morph]');
   const morphVeil = morphBox?.querySelector<HTMLElement>('[data-curtain-veil]');
-  const morphLockup = morphBox?.querySelector<HTMLElement>('[data-curtain-lockup]');
-  const slashPath = morphBox?.querySelector<SVGPathElement>('[data-morph-slash-path]');
-  const subwords = morphBox?.querySelectorAll<HTMLElement>('[data-curtain-subword]');
+  const morphType = document.querySelector<HTMLElement>('[data-curtain-type]');
+  const morphLockup = morphType?.querySelector<HTMLElement>('[data-curtain-lockup]');
+  const morphSlash = morphType?.querySelector<SVGSVGElement>('[data-curtain-morph-slash]');
+  const slashPath = morphSlash?.querySelector<SVGPathElement>('[data-morph-slash-path]');
+  const subwords = morphType?.querySelectorAll<HTMLElement>('[data-curtain-subword]');
   const wordmark = document.querySelector<HTMLElement>('[data-curtain-wordmark]');
   const chrome = document.querySelectorAll<HTMLElement>('.site-header, [data-hero-chrome]');
   const chromeAndWordmark = wordmark ? [...Array.from(chrome), wordmark] : Array.from(chrome);
@@ -80,6 +82,7 @@ function initOpeningCurtain(onSettledOrInterrupted: () => void) {
     !stage ||
     !morphBox ||
     !morphVeil ||
+    !morphType ||
     !morphLockup ||
     !subwords?.length ||
     !wordmark ||
@@ -95,7 +98,6 @@ function initOpeningCurtain(onSettledOrInterrupted: () => void) {
   let fastAnim: ReturnType<typeof animate> | null = null;
   const stageBounds = stage.getBoundingClientRect();
   const cubeSize = Math.round(morphBox.offsetWidth) || (window.innerWidth <= 768 ? 40 : 44);
-  morphLockup.style.transform = '';
   const stillEl = subwords[0];
   const motionEl = subwords[1];
   const slashCenter = stillEl && motionEl
@@ -109,18 +111,21 @@ function initOpeningCurtain(onSettledOrInterrupted: () => void) {
     morphBox.style.width = boxState.w.toFixed(2) + 'px';
     morphBox.style.height = boxState.h.toFixed(2) + 'px';
     morphBox.style.borderRadius = boxState.r.toFixed(2) + 'px';
-    if (revealStage) {
-      const x = Math.max(0, (stageBounds.width - boxState.w) / 2);
-      const y = Math.max(0, (stageBounds.height - boxState.h) / 2);
-      const r = Math.max(0, boxState.r);
-      stage.style.clipPath = 'inset(' + y.toFixed(2) + 'px ' + x.toFixed(2) + 'px round ' + r.toFixed(2) + 'px)';
-    }
+    const x = Math.max(0, (stageBounds.width - boxState.w) / 2);
+    const y = Math.max(0, (stageBounds.height - boxState.h) / 2);
+    const r = Math.max(0, boxState.r);
+    // Move the clip around the lettering without moving its layout or raster origin.
+    morphType.style.clipPath = `inset(${(y + 1).toFixed(2)}px ${(x + 1).toFixed(2)}px round ${Math.max(0, r - 1).toFixed(2)}px)`;
+    if (revealStage) stage.style.clipPath = `inset(${y.toFixed(2)}px ${x.toFixed(2)}px round ${r.toFixed(2)}px)`;
   };
 
-  morphBox.style.opacity = '0';
-  morphBox.style.transform = 'scale(0)';
-  if (cubeShiftX !== 0) {
-    morphLockup.style.transform = 'translateX(' + cubeShiftX + 'px)';
+  const morphLayers = [morphBox, morphType];
+  for (const layer of morphLayers) {
+    layer.style.opacity = '0';
+    layer.style.transform = 'scale(0)';
+  }
+  if (morphSlash && cubeShiftX !== 0) {
+    morphSlash.style.transform = 'translateX(' + cubeShiftX + 'px)';
   }
   if (slashPath) {
     slashPath.style.strokeDasharray = '1';
@@ -133,12 +138,12 @@ function initOpeningCurtain(onSettledOrInterrupted: () => void) {
 
   // Beat 0 (0 -> 100ms): Quiet #09090B Obsidian canvas
   // Beat 1A (100ms -> 600ms): Cube emerges from nothing (scale 0 -> 1)
-  motion.add(morphBox, {
+  motion.add(morphLayers, {
     scale: [0, 1],
     duration: 500,
     ease: outExpo,
   }, 100);
-  motion.add(morphBox, { opacity: [0, 1], duration: 220, ease: outQuad }, 100);
+  motion.add(morphLayers, { opacity: [0, 1], duration: 220, ease: outQuad }, 100);
 
   // Beat 1B: Draw the golden slash and hold it steadily until elongation.
   if (slashPath) {
@@ -160,8 +165,8 @@ function initOpeningCurtain(onSettledOrInterrupted: () => void) {
     ease: outExpo,
     onUpdate: () => syncBox(false),
   }, 1350);
-  if (cubeShiftX !== 0) {
-    motion.add(morphLockup, {
+  if (morphSlash && cubeShiftX !== 0) {
+    motion.add(morphSlash, {
       translateX: [cubeShiftX, 0],
       duration: elongDur,
       ease: outExpo,
@@ -196,7 +201,7 @@ function initOpeningCurtain(onSettledOrInterrupted: () => void) {
     onUpdate: () => syncBox(true),
   }, 3680);
   motion.add(chromeAndWordmark, { opacity: [0, 1], duration: 450, ease: outQuad }, 3450);
-  motion.add(morphBox, { opacity: [1, 0], duration: MICRO, ease: outQuad }, 3640);
+  motion.add(morphLayers, { opacity: [1, 0], duration: MICRO, ease: outQuad }, 3640);
 
   function cleanupListeners() {
     window.removeEventListener('scroll', onScroll);
@@ -219,7 +224,9 @@ function initOpeningCurtain(onSettledOrInterrupted: () => void) {
       morphBox.style.display = 'none';
     }
     morphVeil?.removeAttribute('style');
+    morphType?.removeAttribute('style');
     morphLockup?.removeAttribute('style');
+    morphSlash?.removeAttribute('style');
     slashPath?.removeAttribute('style');
     subwords?.forEach((w) => w.removeAttribute('style'));
     chromeAndWordmark.forEach((element) => {
@@ -236,7 +243,7 @@ function initOpeningCurtain(onSettledOrInterrupted: () => void) {
     cleanupListeners();
     if (morphLockup) animate(morphLockup, { opacity: 0, duration: 160, ease: outQuad });
     if (morphVeil) animate(morphVeil, { opacity: 0, duration: 180, ease: outQuad });
-    if (morphBox) animate(morphBox, { opacity: 0, duration: 360, ease: outQuad });
+    animate(morphLayers, { opacity: 0, duration: 360, ease: outQuad });
     if (shutterMedia) animate(shutterMedia, { scale: 1, duration: 400, ease: outExpo });
     animate(chromeAndWordmark, { opacity: 1, duration: 320, ease: outQuad });
     fastAnim = animate(boxState, {
@@ -1095,7 +1102,8 @@ function initHorizonSplits() {
   const holdDur = 180;
   const glideDur = 850;
   const splitStart = handoff(lineDur, 0.45);
-  const desktopGlideEase = (progress: number) => progress * progress * (3 - 2 * progress);
+  const desktopGlideEase = (progress: number) =>
+    progress < 0.5 ? 4 * progress ** 3 : 1 - (-2 * progress + 2) ** 3 / 2;
 
   splits.forEach((el) => {
     const line = el.querySelector<HTMLElement>('[data-horizon-line]');
@@ -1125,7 +1133,6 @@ function initHorizonSplits() {
         if (entry.isIntersecting) {
           if (cur === 'entering' || cur === 'visible') return;
           activeTimelines.get(container)?.cancel();
-          container.classList.remove('is-horizon-gliding');
           state.set(container, 'entering');
 
           if (cur === 'hidden') {
@@ -1150,17 +1157,12 @@ function initHorizonSplits() {
           tl.add(bottomWord, { translateY: '0%', translateX: '0vw', duration: wordDur, ease: outExpo }, splitStart);
           tl.add(topWord, { translateX: -vwShift + 'vw', duration: glideDur, ease: glideEase }, glideStart);
           tl.add(bottomWord, { translateX: vwShift + 'vw', duration: glideDur, ease: glideEase }, glideStart);
-          if (desktop) {
-            tl.call(() => container.classList.add('is-horizon-gliding'), glideStart + handoff(glideDur, 0.24));
-            tl.call(() => container.classList.remove('is-horizon-gliding'), glideStart + handoff(glideDur, 0.76));
-          }
           tl.add(line, { opacity: 0.3, duration: EXIT, ease: outQuad }, glideStart);
           activeTimelines.set(container, tl);
           tl.play();
         } else {
           if (cur === 'hidden' || cur === 'exiting') return;
           activeTimelines.get(container)?.cancel();
-          container.classList.remove('is-horizon-gliding');
           state.set(container, 'exiting');
 
           const tl = createTimeline({

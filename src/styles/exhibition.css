@@ -850,11 +850,29 @@ html:not(.js-enabled) .shutter-layer--still {
   will-change: width, height, border-radius, transform, opacity;
 }
 
+.hero-morph-type {
+  display: none;
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  pointer-events: none;
+}
+
 .is-curtain-pending .hero-morph-box {
   display: block;
 }
 
+.is-curtain-pending .hero-morph-type {
+  display: grid;
+  place-items: center;
+}
+
 @media (prefers-reduced-motion: no-preference) {
+  html.js-enabled.is-curtain-pending .hero-morph-type {
+    opacity: 0;
+    transform: scale(0);
+  }
+
   html.js-enabled.is-curtain-pending .hero-morph-box {
     opacity: 0;
     transform: scale(0);
@@ -883,13 +901,9 @@ html:not(.js-enabled) .shutter-layer--still {
 }
 
 .hero-morph-lockup {
-  position: absolute;
-  left: 50%;
-  top: 50%;
+  position: relative;
   width: max-content;
   padding: 0 1.25rem;
-  translate: -50% -50%;
-  z-index: 2;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1112,11 +1126,6 @@ html:not(.js-enabled) .shutter-hint {
   border-top: 1px dotted var(--gold-hairline);
 }
 
-.horizon-filter-defs {
-  position: absolute;
-  pointer-events: none;
-}
-
 /* Architectural Hairline Horizon Split Between Studies */
 .horizon-split {
   position: relative;
@@ -1182,12 +1191,6 @@ html:not(.js-enabled) .shutter-hint {
   -webkit-text-stroke: 2px var(--ink-stone-primary);
   paint-order: stroke fill;
   margin-top: 0;
-}
-
-@media (width > 768px) and (prefers-reduced-motion: no-preference) {
-  .is-horizon-gliding .horizon-word {
-    filter: url("#horizon-horizontal-blur");
-  }
 }
 
 html.js-enabled .horizon-split:not(.is-ready) .horizon-line {
@@ -2767,6 +2770,7 @@ dialog.index-overlay-dialog {
   }
 
   .hero-morph-box,
+  .hero-morph-type,
   .kaleida-arrow-glyph--in {
     display: none !important;
   }
