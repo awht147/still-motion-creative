@@ -21,6 +21,27 @@ const prefersReducedMotion = () =>
 
 const modalOpen = () => document.documentElement.classList.contains('has-modal-open');
 
+const DIAG_ENABLED = import.meta.env.DEV || import.meta.env.PUBLIC_LOCAL_DIAG === '1';
+if (DIAG_ENABLED) void import('../styles/exhibition-diagnostics.css');
+
+const diagParams = DIAG_ENABLED ? new URLSearchParams(window.location.search) : null;
+const diagOff = new Set(
+  DIAG_ENABLED && diagParams
+    ? (diagParams.get('off') ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : []
+);
+const diagThreadMode = DIAG_ENABLED ? (diagParams?.get('thread') ?? (diagOff.has('thread') ? 'off' : '')) : '';
+const isStaticMobileThread = DIAG_ENABLED
+  ? (vw: number) => ['opt', 'lite', 'enhanced', 'enh-reveal', 'enhplus', 'enhplus-reveal', 'exp'].includes(diagThreadMode)
+    || (diagThreadMode !== 'orig' && vw <= 768)
+  : (vw: number) => vw <= 768;
+const isChunkedRevealThread = DIAG_ENABLED
+  ? (vw: number) => vw <= 768 && (!diagThreadMode || diagThreadMode === 'enh-reveal' || diagThreadMode === 'enhplus-reveal')
+  : (vw: number) => vw <= 768;
+
 function initAdaptiveHeader() {
   const hero = document.querySelector<HTMLElement>('.shutter-hero');
   if (!hero) return;
@@ -47,7 +68,6 @@ function initOpeningCurtain(onSettledOrInterrupted: () => void) {
   const morphBox = document.querySelector<HTMLElement>('[data-curtain-morph]');
   const morphVeil = morphBox?.querySelector<HTMLElement>('[data-curtain-veil]');
   const morphLockup = morphBox?.querySelector<HTMLElement>('[data-curtain-lockup]');
-  const morphSlash = morphBox?.querySelector<SVGSVGElement>('[data-curtain-morph-slash]');
   const slashPath = morphBox?.querySelector<SVGPathElement>('[data-morph-slash-path]');
   const subwords = morphBox?.querySelectorAll<HTMLElement>('[data-curtain-subword]');
   const wordmark = document.querySelector<HTMLElement>('[data-curtain-wordmark]');
@@ -120,7 +140,7 @@ function initOpeningCurtain(onSettledOrInterrupted: () => void) {
   }, 100);
   motion.add(morphBox, { opacity: [0, 1], duration: 220, ease: outQuad }, 100);
 
-  // Beat 1B (450ms -> 1350ms): 450ms golden slash stroke draw + 550ms playful vertical bobbing
+  // Beat 1B: Draw the golden slash and hold it steadily until elongation.
   if (slashPath) {
     motion.call(() => { slashPath.style.opacity = '1'; }, 450);
     motion.add(slashPath, {
@@ -128,13 +148,6 @@ function initOpeningCurtain(onSettledOrInterrupted: () => void) {
       duration: 450,
       ease: outExpo,
     }, 450);
-  }
-  if (morphSlash) {
-    motion.add(morphSlash, {
-      translateY: [0, -4, 2.5, -1.5, 0],
-      duration: 550,
-      ease: outQuart,
-    }, 800);
   }
 
   // Beat 2 (1350ms -> 2500ms): 650ms symmetrical horizontal elongation + slash glides to optical center
@@ -154,10 +167,9 @@ function initOpeningCurtain(onSettledOrInterrupted: () => void) {
       ease: outExpo,
     }, 1350);
   }
-  subwords.forEach((word, i) => {
+  subwords.forEach((word) => {
     motion.call(() => { word.style.visibility = 'visible'; }, wordStart);
     motion.add(word, {
-      translateX: [i === 0 ? 10 : -10, 0],
       opacity: [0, 1],
       duration: wordDur,
       ease: outExpo,
@@ -208,7 +220,6 @@ function initOpeningCurtain(onSettledOrInterrupted: () => void) {
     }
     morphVeil?.removeAttribute('style');
     morphLockup?.removeAttribute('style');
-    morphSlash?.removeAttribute('style');
     slashPath?.removeAttribute('style');
     subwords?.forEach((w) => w.removeAttribute('style'));
     chromeAndWordmark.forEach((element) => {
@@ -282,9 +293,12 @@ function initShutterPoleComparator(isCurtainRunning: () => boolean) {
 
   const getLoupeDims = () => {
     const vw = window.innerWidth || 1440;
+    if (loupe && loupe.offsetWidth > 0 && loupe.offsetHeight > 0) {
+      return { w: Math.round(loupe.offsetWidth), h: Math.round(loupe.offsetHeight) };
+    }
     const w =
       vw <= 768
-        ? Math.round(Math.max(250, Math.min(350, vw * 0.74)))
+        ? Math.round(Math.max(136, Math.min(188, vw * 0.42)))
         : Math.round(Math.max(460, Math.min(660, vw * 0.46)));
     return { w, h: Math.round((w * 2) / 3) };
   };
@@ -325,9 +339,9 @@ function initShutterPoleComparator(isCurtainRunning: () => boolean) {
       const h = stage.clientHeight || window.innerHeight || 900;
       const { w: lw, h: lh } = getLoupeDims();
       const cx = w * 0.5;
-      const cy = h * 0.48;
+      const cy = w <= 768 ? h * 0.5 : h * 0.48;
       const rx = Math.max(16, (w - lw) * 0.38);
-      const ry = Math.max(14, (h - lh) * 0.36);
+      const ry = w <= 768 ? Math.max(8, (h - lh) * 0.36) : Math.max(14, (h - lh) * 0.36);
       targetX = cx + rx * Math.sin(autoT * 0.42);
       targetY = cy + ry * Math.cos(autoT * 0.29);
     }
@@ -402,7 +416,7 @@ function initShutterPoleComparator(isCurtainRunning: () => boolean) {
     const w = stage.clientWidth || window.innerWidth || 1440;
     const h = stage.clientHeight || window.innerHeight || 900;
     curX = w * 0.48;
-    curY = h * 0.46;
+    curY = w <= 768 ? h * 0.51 : h * 0.46;
     targetX = curX;
     targetY = curY;
 
@@ -511,6 +525,8 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
   const readoutEl = document.querySelector<HTMLElement>('[data-exposure-readout]');
   const threadLayer = document.querySelector<HTMLElement>('[data-exposure-thread]');
   const threadSvg = document.querySelector<SVGSVGElement>('[data-thread-svg]');
+  const threadGroup = threadSvg?.querySelector<SVGGElement>('g[mask]') ?? null;
+  if (threadGroup) threadGroup.setAttribute('data-thread-group', '1');
   const fadeGrad = document.querySelector<SVGLinearGradientElement>('[data-thread-fade]');
   const primaryThread = document.querySelector<SVGPathElement>('[data-thread-primary]');
   const glowThread = document.querySelector<SVGPathElement>('[data-thread-glow]');
@@ -576,10 +592,63 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
     return d.join(' ');
   };
 
-  const updateBraidPaths = (phase: number, amp: number, progress: number) => {
+  let spineLen = 0;
+  let lastBraidNow = 0;
+  interface ThreadChunk {
+    svg: SVGSVGElement;
+    paths: SVGPathElement[];
+    len: number;
+    yStart: number;
+    yEnd: number;
+    lastP: number;
+    pts: { x: number; y: number }[];
+  }
+  let threadChunks: ThreadChunk[] = [];
+  let chunkSpark: HTMLElement | null = null;
+
+  const updateChunkReveal = (scrollY: number, vh: number) => {
+    if (!threadLayer || !threadChunks.length) return;
+    const maxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
+    const tailZone = Math.min(maxScroll, vh);
+    const tailRaw = Math.max(0, Math.min(1, (scrollY - (maxScroll - tailZone)) / Math.max(1, tailZone)));
+    const tailEased = 0.5 - 0.5 * Math.cos(Math.PI * tailRaw);
+    const anchorRatio = 0.62 + 0.38 * tailEased;
+    const drawY = scrollY + vh * anchorRatio - threadLayer.offsetTop;
+    let activeChunk: ThreadChunk | null = null;
+    let activeP = 0;
+    for (let i = 0; i < threadChunks.length; i++) {
+      const c = threadChunks[i];
+      const p = drawY >= c.yEnd ? 1 : drawY <= c.yStart ? 0 : (drawY - c.yStart) / Math.max(1, c.yEnd - c.yStart);
+      if (p > 0 && p < 1) {
+        activeChunk = c;
+        activeP = p;
+      }
+      if (Math.abs(p - c.lastP) < 0.001 && !(p === 0 && c.lastP !== 0) && !(p === 1 && c.lastP !== 1)) {
+        continue;
+      }
+      c.lastP = p;
+      const offset = (c.len * (1 - p)).toFixed(1);
+      for (let j = 0; j < c.paths.length; j++) {
+        c.paths[j].style.strokeDashoffset = offset;
+      }
+    }
+    if (chunkSpark) {
+      if (activeChunk && activeChunk.pts.length > 1) {
+        const idx = Math.min(activeChunk.pts.length - 1, Math.max(0, Math.round(activeP * (activeChunk.pts.length - 1))));
+        const pt = activeChunk.pts[idx];
+        chunkSpark.style.opacity = '1';
+        chunkSpark.style.transform = `translate3d(${pt.x.toFixed(1)}px, ${pt.y.toFixed(1)}px, 0)`;
+      } else {
+        chunkSpark.style.opacity = '0';
+      }
+    }
+  };
+
+  const updateBraidPaths = (phase: number, amp: number, progress: number, staticFull = false) => {
     if (!spinePts.length || !primaryThread) return;
     const strands = [primaryThread, ...ghostThreads];
     const n = spinePts.length;
+    const len = spineLen || glowLen;
     strands.forEach((strand, k) => {
       const phaseOffset = k * ((Math.PI * 2) / 3);
       const pts: [number, number][] = [];
@@ -590,13 +659,18 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
         pts.push([spinePts[i].x + spinePts[i].nx * off, spinePts[i].y + spinePts[i].ny * off]);
       }
       strand.setAttribute('d', ptsToSmoothD(pts));
-      const len = strand.getTotalLength();
-      if (len > 0) {
-        strand.style.strokeDasharray = `${len.toFixed(1)}`;
-        strand.style.strokeDashoffset = `${(len * (1 - progress)).toFixed(1)}`;
+      if (staticFull) {
+        strand.style.strokeDasharray = 'none';
+        strand.style.strokeDashoffset = '0';
+        strand.style.opacity = k === 0 ? '0.72' : '0.42';
+      } else {
+        if (len > 0) {
+          strand.style.strokeDasharray = `${len.toFixed(1)}`;
+          strand.style.strokeDashoffset = `${(len * (1 - progress)).toFixed(1)}`;
+        }
+        const depth = Math.cos(phase + phaseOffset);
+        strand.style.opacity = (0.3 + 0.55 * (depth * 0.5 + 0.5)).toFixed(2);
       }
-      const depth = Math.cos(phase + phaseOffset);
-      strand.style.opacity = (0.3 + 0.55 * (depth * 0.5 + 0.5)).toFixed(2);
     });
   };
 
@@ -617,7 +691,7 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
     ];
 
     spinePts = [];
-    const steps = 16;
+    const steps = threadW <= 768 ? 7 : 16;
     segs.forEach(([p0, p1, p2, p3], segIdx) => {
       const start = segIdx === 0 ? 0 : 1;
       for (let i = start; i <= steps; i++) {
@@ -629,6 +703,11 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
       }
     });
 
+    spineLen = 0;
+    for (let i = 1; i < spinePts.length; i++) {
+      spineLen += Math.hypot(spinePts[i].x - spinePts[i - 1].x, spinePts[i].y - spinePts[i - 1].y);
+    }
+
     const spineD = [
       `M ${segs[0][0][0].toFixed(1)} ${segs[0][0][1].toFixed(1)}`,
       ...segs.map(
@@ -636,15 +715,112 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
           `C ${c1[0].toFixed(1)} ${c1[1].toFixed(1)}, ${c2[0].toFixed(1)} ${c2[1].toFixed(1)}, ${end[0].toFixed(1)} ${end[1].toFixed(1)}`
       ),
     ].join(' ');
+    const staticMobile = isStaticMobileThread(threadW);
+    const chunkedReveal = isChunkedRevealThread(threadW);
+
+    threadChunks.forEach((c) => c.svg.remove());
+    threadChunks = [];
+    if (chunkSpark) {
+      chunkSpark.remove();
+      chunkSpark = null;
+    }
+
+    if (chunkedReveal && threadLayer && threadSvg) {
+      threadSvg.style.display = 'none';
+      if (threadHalo) threadHalo.style.display = 'none';
+      const ns = 'http://www.w3.org/2000/svg';
+      const numChunks = 8;
+      const nSpine = spinePts.length;
+      for (let cIdx = 0; cIdx < numChunks; cIdx++) {
+        const sIdx = Math.floor((cIdx * (nSpine - 1)) / numChunks);
+        const eIdx = Math.floor(((cIdx + 1) * (nSpine - 1)) / numChunks);
+        if (eIdx <= sIdx) continue;
+        const slice = spinePts.slice(sIdx, eIdx + 1);
+        const yStart = slice[0].y;
+        const yEnd = slice[slice.length - 1].y;
+        const pad = 28;
+        const boxTop = Math.max(0, yStart - pad);
+        const boxH = Math.max(20, yEnd - yStart + pad * 2);
+
+        const svg = document.createElementNS(ns, 'svg');
+        svg.setAttribute('class', 'thread-chunk-svg');
+        svg.setAttribute('viewBox', `0 ${boxTop.toFixed(1)} ${threadW} ${boxH.toFixed(1)}`);
+        svg.style.top = `${boxTop.toFixed(1)}px`;
+        svg.style.height = `${boxH.toFixed(1)}px`;
+
+        let cLen = 0;
+        for (let i = 1; i < slice.length; i++) {
+          cLen += Math.hypot(slice[i].x - slice[i - 1].x, slice[i].y - slice[i - 1].y);
+        }
+
+        const chunkPaths: SVGPathElement[] = [];
+        const specs: { cls: string; k: number; amp: number; op: string }[] = [
+          { cls: 'thread-path thread-path--glow', k: 0, amp: 0, op: '0.2' },
+          { cls: 'thread-path thread-path--ghost', k: 1, amp: 7.5, op: '0.42' },
+          { cls: 'thread-path thread-path--ghost', k: 2, amp: 7.5, op: '0.42' },
+          { cls: 'thread-path thread-path--primary', k: 0, amp: 7.5, op: '0.76' },
+        ];
+        specs.forEach(({ cls, k, amp, op }) => {
+          const pts: [number, number][] = slice.map((sp, j) => {
+            const globalU = (sIdx + j) / Math.max(1, nSpine - 1);
+            const theta = globalU * Math.PI * 8 + k * ((Math.PI * 2) / 3);
+            const off = amp ? Math.sin(theta) * amp : 0;
+            return [sp.x + sp.nx * off, sp.y + sp.ny * off];
+          });
+          const p = document.createElementNS(ns, 'path');
+          p.setAttribute('class', cls);
+          p.setAttribute('fill', 'none');
+          p.setAttribute('stroke-linecap', 'round');
+          p.setAttribute('vector-effect', 'non-scaling-stroke');
+          p.setAttribute('d', ptsToSmoothD(pts));
+          p.style.strokeDasharray = `${cLen.toFixed(1)}`;
+          p.style.strokeDashoffset = `${cLen.toFixed(1)}`;
+          p.style.opacity = op;
+          svg.appendChild(p);
+          chunkPaths.push(p);
+        });
+        threadLayer.appendChild(svg);
+        threadChunks.push({
+          svg,
+          paths: chunkPaths,
+          len: cLen,
+          yStart,
+          yEnd,
+          lastP: -1,
+          pts: slice.map((sp) => ({ x: sp.x, y: sp.y })),
+        });
+      }
+      chunkSpark = document.createElement('div');
+      chunkSpark.className = 'thread-chunk-spark';
+      threadLayer.appendChild(chunkSpark);
+      updateChunkReveal(window.scrollY, window.innerHeight || 900);
+      return;
+    }
+
+    if (threadSvg) threadSvg.style.display = '';
+    if (threadGroup) {
+      if (staticMobile) threadGroup.removeAttribute('mask');
+      else threadGroup.setAttribute('mask', 'url(#thread-tip-mask)');
+    }
+    if (threadHalo) {
+      threadHalo.style.display = staticMobile ? 'none' : '';
+    }
     if (glowThread) {
       glowThread.setAttribute('d', spineD);
       glowLen = glowThread.getTotalLength();
-      if (glowLen > 0) {
+      if (staticMobile) {
+        glowThread.style.strokeDasharray = 'none';
+        glowThread.style.strokeDashoffset = '0';
+      } else if (glowLen > 0) {
         glowThread.style.strokeDasharray = `${glowLen.toFixed(1)}`;
         glowThread.style.strokeDashoffset = `${(glowLen * (1 - threadP)).toFixed(1)}`;
       }
     }
-    updateBraidPaths(ambientPhase + threadP * Math.PI * 10, 7.5 + threadVel * 11.5, threadP);
+    if (staticMobile) {
+      updateBraidPaths(0, 7.5, 1, true);
+    } else {
+      updateBraidPaths(ambientPhase + threadP * Math.PI * 10, 7.5 + threadVel * 11.5, threadP);
+    }
   };
 
   syncThreadGeometry();
@@ -696,7 +872,10 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
       });
     }
 
-    for (let i = 0; i < plates.length; i++) {
+    const isMobile = vw <= 768;
+
+    if (!DIAG_ENABLED || !diagOff.has('depth')) {
+      for (let i = 0; i < plates.length; i++) {
       const p = plates[i];
       const rect = p.fig.getBoundingClientRect();
       if (rect.bottom < -120 || rect.top > vh + 120) continue;
@@ -738,27 +917,26 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
       }
 
       if (p.img && p.btn) {
-        const targetClip = 18 * (1 - outQuart(1 - clamp((norm - 0.22) / 0.85, 0, 1)));
         const absBeyond = clamp((Math.abs(norm) - 0.16) / 0.84, 0, 1);
         const targetImgY = Math.sign(norm) * 3.5 * absBeyond;
         const targetImgScale = 1 + 0.08 * absBeyond;
 
-        p.clip += (targetClip - p.clip) * 0.18;
         p.imgY += (targetImgY - p.imgY) * 0.18;
         p.imgScale += (targetImgScale - p.imgScale) * 0.18;
 
-        if (
-          Math.abs(targetClip - p.clip) > 0.08 ||
-          Math.abs(targetImgY - p.imgY) > 0.05 ||
-          Math.abs(targetImgScale - p.imgScale) > 0.002
-        ) {
-          settled = false;
+        if (!isMobile) {
+          const targetClip = 18 * (1 - outQuart(1 - clamp((norm - 0.22) / 0.85, 0, 1)));
+          p.clip += (targetClip - p.clip) * 0.18;
+          if (Math.abs(targetClip - p.clip) > 0.08) settled = false;
+          if (p.clip < 0.08 && targetClip === 0) {
+            p.btn.style.clipPath = '';
+          } else {
+            p.btn.style.clipPath = `inset(${p.clip.toFixed(2)}% 0% ${p.clip.toFixed(2)}% 0%)`;
+          }
         }
 
-        if (p.clip < 0.08 && targetClip === 0) {
-          p.btn.style.clipPath = '';
-        } else {
-          p.btn.style.clipPath = `inset(${p.clip.toFixed(2)}% 0% ${p.clip.toFixed(2)}% 0%)`;
+        if (Math.abs(targetImgY - p.imgY) > 0.05 || Math.abs(targetImgScale - p.imgScale) > 0.002) {
+          settled = false;
         }
 
         if (Math.abs(p.imgY) < 0.06 && Math.abs(p.imgScale - 1) < 0.002 && targetImgY === 0) {
@@ -768,7 +946,9 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
         }
       }
     }
+    }
 
+    if (!DIAG_ENABLED || !diagOff.has('depth')) {
     for (let i = 0; i < chapters.length; i++) {
       const c = chapters[i];
       const rect = c.header.getBoundingClientRect();
@@ -788,6 +968,7 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
       }
 
       c.el.style.transform = `translate3d(0, ${c.y.toFixed(2)}px, ${c.z.toFixed(2)}px)`;
+    }
     }
 
     if (regTracks.length && vw >= 1024) {
@@ -816,7 +997,14 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
       }
     }
 
-    if (primaryThread && spinePts.length) {
+    if (isChunkedRevealThread(vw) && threadChunks.length && (!DIAG_ENABLED || (!diagOff.has('thread') && diagThreadMode !== 'off'))) {
+      updateChunkReveal(window.scrollY, vh);
+    } else if (
+      (!DIAG_ENABLED || (!diagOff.has('thread') && diagThreadMode !== 'off')) &&
+      !isStaticMobileThread(vw) &&
+      primaryThread &&
+      spinePts.length
+    ) {
       const dt = Math.min(50, Math.max(0, now - lastTickNow));
       lastTickNow = now;
       ambientPhase = (ambientPhase + dt * ambientSpeed) % (Math.PI * 200);
@@ -832,20 +1020,24 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
         threadVel = 0;
       }
       settled = false;
-      updateBraidPaths(ambientPhase + threadP * Math.PI * 10, 7.5 + threadVel * 11.5, threadP);
-      if (glowThread && glowLen > 0) {
-        glowThread.style.strokeDashoffset = (glowLen * (1 - threadP)).toFixed(2);
-      }
-      if (threadHalo || fadeGrad) {
-        const tipIdx = Math.min(spinePts.length - 1, Math.max(0, Math.round(threadP * (spinePts.length - 1))));
-        const pt = spinePts[tipIdx];
-        if (fadeGrad) {
-          fadeGrad.setAttribute('y1', (pt.y - 110).toFixed(1));
-          fadeGrad.setAttribute('y2', (pt.y + 8).toFixed(1));
+      const shouldUpdateBraid = !isMobile || threadVel > 0 || Math.abs(targetThreadP - threadP) >= 0.001 || now - lastBraidNow >= 50;
+      if (shouldUpdateBraid) {
+        lastBraidNow = now;
+        updateBraidPaths(ambientPhase + threadP * Math.PI * 10, 7.5 + threadVel * 11.5, threadP);
+        if (glowThread && glowLen > 0) {
+          glowThread.style.strokeDashoffset = (glowLen * (1 - threadP)).toFixed(2);
         }
-        if (threadHalo) {
-          threadHalo.style.left = ((pt.x / Math.max(1, threadW)) * 100).toFixed(2) + '%';
-          threadHalo.style.top = ((pt.y / Math.max(1, threadH)) * 100).toFixed(2) + '%';
+        if (threadHalo || fadeGrad) {
+          const tipIdx = Math.min(spinePts.length - 1, Math.max(0, Math.round(threadP * (spinePts.length - 1))));
+          const pt = spinePts[tipIdx];
+          if (fadeGrad) {
+            fadeGrad.setAttribute('y1', (pt.y - 110).toFixed(1));
+            fadeGrad.setAttribute('y2', (pt.y + 8).toFixed(1));
+          }
+          if (threadHalo) {
+            threadHalo.style.left = ((pt.x / Math.max(1, threadW)) * 100).toFixed(2) + '%';
+            threadHalo.style.top = ((pt.y / Math.max(1, threadH)) * 100).toFixed(2) + '%';
+          }
         }
       }
     }
@@ -903,7 +1095,7 @@ function initHorizonSplits() {
   const holdDur = 180;
   const glideDur = 850;
   const splitStart = handoff(lineDur, 0.45);
-  const glideStart = splitStart + wordDur + holdDur;
+  const desktopGlideEase = (progress: number) => progress * progress * (3 - 2 * progress);
 
   splits.forEach((el) => {
     const line = el.querySelector<HTMLElement>('[data-horizon-line]');
@@ -933,6 +1125,7 @@ function initHorizonSplits() {
         if (entry.isIntersecting) {
           if (cur === 'entering' || cur === 'visible') return;
           activeTimelines.get(container)?.cancel();
+          container.classList.remove('is-horizon-gliding');
           state.set(container, 'entering');
 
           if (cur === 'hidden') {
@@ -942,7 +1135,10 @@ function initHorizonSplits() {
             bottomWord.style.transform = 'translateX(0vw) translateY(-105%)';
           }
 
-          const vwShift = window.innerWidth <= 768 ? 6 : 13;
+          const desktop = window.innerWidth > 768;
+          const vwShift = desktop ? 13 : 6;
+          const glideStart = splitStart + wordDur + (desktop ? holdDur / 2 : holdDur);
+          const glideEase = desktop ? desktopGlideEase : outExpo;
           const tl = createTimeline({
             autoplay: false,
             onComplete: () => {
@@ -952,14 +1148,19 @@ function initHorizonSplits() {
           tl.add(line, { scaleX: 1, duration: lineDur, ease: outExpo }, 0);
           tl.add(topWord, { translateY: '0%', translateX: '0vw', duration: wordDur, ease: outExpo }, splitStart);
           tl.add(bottomWord, { translateY: '0%', translateX: '0vw', duration: wordDur, ease: outExpo }, splitStart);
-          tl.add(topWord, { translateX: -vwShift + 'vw', duration: glideDur, ease: outExpo }, glideStart);
-          tl.add(bottomWord, { translateX: vwShift + 'vw', duration: glideDur, ease: outExpo }, glideStart);
+          tl.add(topWord, { translateX: -vwShift + 'vw', duration: glideDur, ease: glideEase }, glideStart);
+          tl.add(bottomWord, { translateX: vwShift + 'vw', duration: glideDur, ease: glideEase }, glideStart);
+          if (desktop) {
+            tl.call(() => container.classList.add('is-horizon-gliding'), glideStart + handoff(glideDur, 0.24));
+            tl.call(() => container.classList.remove('is-horizon-gliding'), glideStart + handoff(glideDur, 0.76));
+          }
           tl.add(line, { opacity: 0.3, duration: EXIT, ease: outQuad }, glideStart);
           activeTimelines.set(container, tl);
           tl.play();
         } else {
           if (cur === 'hidden' || cur === 'exiting') return;
           activeTimelines.get(container)?.cancel();
+          container.classList.remove('is-horizon-gliding');
           state.set(container, 'exiting');
 
           const tl = createTimeline({
@@ -990,7 +1191,8 @@ function initDustMotes() {
   const ctx = canvas.getContext('2d');
   if (!ctx) return () => {};
 
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const isMobile = (window.innerWidth || 1440) <= 768;
+  const dpr = isMobile ? 1 : Math.min(window.devicePixelRatio || 1, 2);
   let w = window.innerWidth || 1440;
   let h = window.innerHeight || 900;
   const resize = () => {
@@ -1002,7 +1204,7 @@ function initDustMotes() {
   };
   resize();
 
-  const motes = Array.from({ length: 18 }, (_, i) => ({
+  const motes = Array.from({ length: isMobile ? 8 : 18 }, (_, i) => ({
     x: ((i * 73 + 19) % 100) * 0.01 * w,
     y: ((i * 47 + 31) % 100) * 0.01 * h,
     r: 1 + (i % 3) * 0.65,
@@ -1085,21 +1287,40 @@ function initRepeatableReveals() {
 
   if (!('IntersectionObserver' in window)) return;
 
-  const observer = new IntersectionObserver((entries) => {
-    for (const entry of entries) {
-      const item = items.get(entry.target);
-      if (!item) continue;
-      if (!entry.isIntersecting) {
-        item.timeline?.revert();
-        item.timeline = null;
-        item.picture.classList.add('is-awaiting-reveal');
-      } else if (entry.intersectionRatio >= 0.14 && !modalOpen()) {
-        item.play();
-      }
+  const items = new Map<
+    Element,
+    {
+      timeline: ReturnType<typeof createTimeline> | null;
+      picture: HTMLElement;
+      revealed: boolean;
+      play: () => void;
+      reset: () => void;
     }
-  }, { threshold: [0, 0.14] });
+  >();
 
-  const items = new Map<Element, { timeline: ReturnType<typeof createTimeline> | null; picture: HTMLElement; play: () => void }>();
+  // Only reset plates once they are safely >= 120px outside the viewport (prevents partial-visibility / bounce flashes)
+  const resetObserver = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) {
+          items.get(entry.target)?.reset();
+        }
+      }
+    },
+    { rootMargin: '120px 0px 120px 0px', threshold: 0 }
+  );
+
+  const playObserver = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting && entry.intersectionRatio >= 0.14 && !modalOpen()) {
+          items.get(entry.target)?.play();
+        }
+      }
+    },
+    { threshold: [0.14] }
+  );
+
   for (const button of revealButtons) {
     const picture = button.querySelector('picture');
     const figure = button.closest('.plate-figure');
@@ -1107,12 +1328,45 @@ function initRepeatableReveals() {
     const brackets = Array.from(figure.querySelectorAll<HTMLElement>('[data-vf-bracket], [data-vf-tick], [data-vf-pip]'));
     const telemetry = figure.querySelector<HTMLElement>('.plate-id-line');
     const slit = button.dataset.reveal === 'horizontal-slit' ? 'inset(48% 0% 48% 0%)' : 'inset(0% 48% 0% 48%)';
+
+    const applyInitialSlit = () => {
+      picture.style.clipPath = slit;
+      picture.style.opacity = '0.25';
+      picture.classList.add('is-awaiting-reveal');
+    };
+
+    if (!prefersReducedMotion()) {
+      applyInitialSlit();
+    }
+
     const item: NonNullable<ReturnType<typeof items.get>> = {
       timeline: null,
       picture,
+      revealed: false,
+      reset() {
+        if (!item.revealed && !item.timeline) return;
+        item.timeline?.revert();
+        item.timeline = null;
+        item.revealed = false;
+        if (!prefersReducedMotion()) {
+          applyInitialSlit();
+        }
+      },
       play() {
+        if (item.revealed || item.timeline) return;
+        item.revealed = true;
+        if (prefersReducedMotion()) {
+          picture.classList.remove('is-awaiting-reveal');
+          picture.style.clipPath = '';
+          picture.style.opacity = '';
+          return;
+        }
+        // Keep inline slit state synchronously until Anime.js writes frame 0 (eliminates 1-frame full-size flash)
+        if (!button.matches(':focus-visible')) {
+          picture.style.clipPath = slit;
+          picture.style.opacity = '0.25';
+        }
         picture.classList.remove('is-awaiting-reveal');
-        if (item.timeline || prefersReducedMotion()) return;
         const guideStart = handoff(HERO, 0.5);
         const timeline = createTimeline({ autoplay: false });
         if (!button.matches(':focus-visible')) {
@@ -1134,16 +1388,20 @@ function initRepeatableReveals() {
         });
         if (telemetry) timeline.add(telemetry, { opacity: [0, 1], translateY: [5, 0], duration: MICRO, ease: outQuart }, guideStart + 60);
         item.timeline = timeline;
+        timeline.seek(0);
         timeline.play();
       },
     };
     items.set(figure, item);
-    observer.observe(figure);
+    resetObserver.observe(figure);
+    playObserver.observe(figure);
     button.addEventListener('focus', () => {
       picture.classList.remove('is-awaiting-reveal');
+      picture.style.clipPath = '';
+      picture.style.opacity = '';
+      item.revealed = true;
       item.timeline?.seek(item.timeline.duration);
     });
-
   }
 }
 
@@ -1177,6 +1435,8 @@ function initKaleidaAndDarkroom(onModalClose: () => void) {
   let closing = false;
 
   const lockBodyScroll = () => {
+    const sbw = Math.max(0, window.innerWidth - document.documentElement.clientWidth);
+    document.documentElement.style.setProperty('--modal-scrollbar-comp', `${sbw}px`);
     document.documentElement.classList.add('has-modal-open');
   };
 
@@ -1184,6 +1444,7 @@ function initKaleidaAndDarkroom(onModalClose: () => void) {
     const anyOpen = [indexDialog, lightboxDialog].some((d) => d?.open);
     if (!anyOpen) {
       document.documentElement.classList.remove('has-modal-open');
+      document.documentElement.style.removeProperty('--modal-scrollbar-comp');
       onModalClose();
     }
   };
@@ -1249,6 +1510,17 @@ function initKaleidaAndDarkroom(onModalClose: () => void) {
         : { top: 16, right: 16, bottom: vh - 56, left: vw - 120 };
       const insetState = { top: 0, right: 0, bottom: 0, left: 0 };
       const shell = dialog.querySelector<HTMLElement>('.kaleida-shell');
+      const returnLabel = dialog.querySelector<HTMLElement>('[data-kaleida-return-label]');
+      if (returnLabel && btnRect && targetBtn) {
+        const cs = getComputedStyle(targetBtn);
+        returnLabel.style.left = `${btnRect.left.toFixed(1)}px`;
+        returnLabel.style.top = `${btnRect.top.toFixed(1)}px`;
+        returnLabel.style.width = `${btnRect.width.toFixed(1)}px`;
+        returnLabel.style.height = `${btnRect.height.toFixed(1)}px`;
+        returnLabel.style.color = cs.color;
+        returnLabel.style.backgroundColor = cs.backgroundColor;
+        returnLabel.style.opacity = '0';
+      }
       const closeDur = 480;
       const timeline = createTimeline({
         autoplay: false,
@@ -1257,6 +1529,12 @@ function initKaleidaAndDarkroom(onModalClose: () => void) {
           if (shell) {
             shell.style.opacity = '';
             shell.style.transform = '';
+          }
+          if (returnLabel) {
+            returnLabel.style.opacity = '';
+            returnLabel.style.transform = '';
+            returnLabel.style.backgroundColor = '';
+            returnLabel.style.color = '';
           }
           finish();
         },
@@ -1274,11 +1552,19 @@ function initKaleidaAndDarkroom(onModalClose: () => void) {
       }, 0);
       if (shell) {
         timeline.add(shell, {
-          scale: [1, 1.03],
-          opacity: [1, 0.25],
-          duration: closeDur,
+          scale: [1, 0.985],
+          opacity: [1, 0],
+          duration: 180,
           ease: outQuad,
         }, 0);
+      }
+      if (returnLabel) {
+        timeline.add(returnLabel, {
+          opacity: [0, 1],
+          scale: [0.94, 1],
+          duration: 210,
+          ease: outQuart,
+        }, 260);
       }
       timeline.play();
       return;
@@ -1916,18 +2202,140 @@ async function boot() {
   }
 }
 
+const isMobileDefault = (window.innerWidth || 1440) <= 768;
+let animatedThreadClass = isMobileDefault ? 'is-thread-enhplus' : '';
+if (DIAG_ENABLED && diagThreadMode) {
+  animatedThreadClass = diagThreadMode === 'lite'
+    ? 'is-thread-lite'
+    : diagThreadMode === 'enhanced' || diagThreadMode === 'enh-reveal'
+      ? 'is-thread-enhanced'
+      : diagThreadMode === 'enhplus' || diagThreadMode === 'enhplus-reveal'
+        ? 'is-thread-enhplus'
+        : diagThreadMode === 'exp' ? 'is-thread-exp' : '';
+}
+if (animatedThreadClass && !prefersReducedMotion()) {
+  document.documentElement.classList.add(animatedThreadClass);
+  let threadPauseTimer = 0;
+  window.addEventListener(
+    'scroll',
+    () => {
+      document.documentElement.classList.add('is-thread-paused');
+      window.clearTimeout(threadPauseTimer);
+      threadPauseTimer = window.setTimeout(() => {
+        document.documentElement.classList.remove('is-thread-paused');
+      }, 180);
+    },
+    { passive: true }
+  );
+}
+
+if (DIAG_ENABLED) {
+  if (diagOff.has('atmosphere')) {
+    const shafts = document.querySelector<HTMLElement>('.light-shafts');
+    if (shafts) shafts.style.display = 'none';
+  }
+  if (diagOff.has('thread') || diagThreadMode === 'off') {
+    const thread = document.querySelector<HTMLElement>('.exposure-thread-layer');
+    if (thread) thread.style.display = 'none';
+  }
+}
+
 boot();
 initAdaptiveHeader();
 const loupeCtrl = initShutterPoleComparator(isCurtainRunning);
-kickLoupe = loupeCtrl.kickLoupe ?? (() => {});
-onCurtainSettled = loupeCtrl.startAutoPan;
-if (!curtainRunning) {
+kickLoupe = !DIAG_ENABLED || !diagOff.has('loupe') ? (loupeCtrl.kickLoupe ?? (() => {})) : () => {};
+onCurtainSettled = !DIAG_ENABLED || !diagOff.has('loupe') ? loupeCtrl.startAutoPan : () => {};
+if (!curtainRunning && (!DIAG_ENABLED || !diagOff.has('loupe'))) {
   loupeCtrl.startAutoPan();
 }
 kickCorridor = initZDepthCorridor(isCurtainRunning);
-initHorizonSplits();
-kickDust = initDustMotes();
-initRepeatableReveals();
+if (!DIAG_ENABLED || !diagOff.has('splits')) {
+  initHorizonSplits();
+} else {
+  document.querySelectorAll<HTMLElement>('[data-horizon-split]').forEach((el) => el.classList.add('is-ready'));
+}
+kickDust = !DIAG_ENABLED || !diagOff.has('dust') ? initDustMotes() : () => {};
+if (!DIAG_ENABLED || !diagOff.has('reveals')) {
+  initRepeatableReveals();
+}
+
+if (DIAG_ENABLED && diagParams?.get('diag') === '1') {
+  const bar = document.createElement('div');
+  bar.setAttribute('aria-label', 'Local performance diagnostic bar');
+  bar.style.cssText =
+    'position:fixed;left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));z-index:9999;background:rgba(9,9,11,0.92);color:#f4f1ea;border:1px solid rgba(197,160,89,0.55);border-radius:8px;padding:8px 10px;font:11px/1.3 "IBM Plex Mono",monospace;display:flex;flex-direction:column;gap:6px;backdrop-filter:blur(4px);';
+  const stats = document.createElement('div');
+  stats.textContent = 'DIAG: measuring…';
+
+  const threadRow = document.createElement('div');
+  threadRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;';
+  const threadPresets: [string, string][] = [
+    ['Static', 'opt'],
+    ['Lite', 'lite'],
+    ['Enhanced', 'enhanced'],
+    ['Enh+Rev', 'enh-reveal'],
+    ['EnhPlus', 'enhplus'],
+    ['EnhPlus+Rev', 'enhplus-reveal'],
+    ['Orig', 'orig'],
+    ['Off', 'off'],
+  ];
+  const activeThread = diagThreadMode || ((window.innerWidth || 1440) <= 768 ? 'enhplus-reveal' : 'orig');
+  threadPresets.forEach(([label, val]) => {
+    const a = document.createElement('a');
+    a.textContent = label;
+    a.href = `?diag=1&thread=${val}`;
+    const active = activeThread === val && !(diagParams.get('off') ?? '');
+    a.style.cssText = `padding:4px 8px;border-radius:4px;border:1px solid ${active ? '#c5a059' : 'rgba(244,241,234,0.22)'};background:${active ? '#c5a059' : 'transparent'};color:${active ? '#09090b' : '#f4f1ea'};font-weight:${active ? '600' : '400'};text-decoration:none;white-space:nowrap;`;
+    threadRow.appendChild(a);
+  });
+
+  const row = document.createElement('div');
+  row.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;';
+  const presets: [string, string][] = [
+    ['No Atmo', 'atmosphere'],
+    ['No Dust', 'dust'],
+    ['No Depth', 'depth'],
+    ['No Reveals', 'reveals'],
+    ['No Splits', 'splits'],
+    ['No Loupe', 'loupe'],
+    ['All Off', 'atmosphere,dust,thread,depth,reveals,splits,loupe'],
+  ];
+  const curOff = diagParams.get('off') ?? '';
+  presets.forEach(([label, val]) => {
+    const a = document.createElement('a');
+    a.textContent = label;
+    a.href = `?diag=1&off=${val}`;
+    const active = curOff === val;
+    a.style.cssText = `padding:4px 7px;border-radius:4px;border:1px solid ${active ? '#ec5b13' : 'rgba(244,241,234,0.22)'};background:${active ? '#ec5b13' : 'transparent'};color:#f4f1ea;text-decoration:none;white-space:nowrap;`;
+    row.appendChild(a);
+  });
+  bar.appendChild(stats);
+  bar.appendChild(threadRow);
+  bar.appendChild(row);
+  document.body.appendChild(bar);
+
+  let frames = 0;
+  let maxDt = 0;
+  let winStart = performance.now();
+  let lastF = winStart;
+  const probe = (now: number) => {
+    const dt = now - lastF;
+    lastF = now;
+    frames++;
+    if (dt > maxDt && dt < 500) maxDt = dt;
+    if (now - winStart >= 500) {
+      const fps = Math.round((frames * 1000) / (now - winStart));
+      const avg = ((now - winStart) / Math.max(1, frames)).toFixed(1);
+      const label = curOff ? `off:${curOff}` : `thread:${activeThread}`;
+      stats.textContent = `DIAG [${label}] ${fps} fps | avg ${avg}ms | worst ${maxDt.toFixed(1)}ms`;
+      frames = 0;
+      maxDt = 0;
+      winStart = now;
+    }
+    requestAnimationFrame(probe);
+  };
+  requestAnimationFrame(probe);
+}
 document.querySelectorAll<HTMLDetailsElement>('.plate-details').forEach((details) => {
   const copy = details.querySelector('.plate-note-body');
   details.addEventListener('toggle', () => {
