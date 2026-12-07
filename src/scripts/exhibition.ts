@@ -34,31 +34,47 @@ const diagOff = new Set(
     : []
 );
 const diagThreadMode = DIAG_ENABLED ? (diagParams?.get('thread') ?? (diagOff.has('thread') ? 'off' : '')) : '';
-const isStaticMobileThread = DIAG_ENABLED
-  ? (vw: number) => ['opt', 'lite', 'enhanced', 'enh-reveal', 'enhplus', 'enhplus-reveal', 'exp'].includes(diagThreadMode)
-    || (diagThreadMode !== 'orig' && vw <= 768)
-  : (vw: number) => vw <= 768;
-const isChunkedRevealThread = DIAG_ENABLED
-  ? (vw: number) => vw <= 768 && (!diagThreadMode || diagThreadMode === 'enh-reveal' || diagThreadMode === 'enhplus-reveal')
-  : (vw: number) => vw <= 768;
+const isStaticMobileThread = (_vw: number) =>
+  !DIAG_ENABLED || diagThreadMode !== 'orig';
+const isChunkedRevealThread = (_vw: number) =>
+  !DIAG_ENABLED || !diagThreadMode || diagThreadMode === 'enh-reveal' || diagThreadMode === 'enhplus-reveal';
 
 function initAdaptiveHeader() {
   const hero = document.querySelector<HTMLElement>('.shutter-hero');
   if (!hero) return;
 
+  let heroTop = 0;
+  let heroHeight = 0;
+  let vh = window.innerHeight || 900;
+  let runway = 1;
+  const reduced = prefersReducedMotion();
+  let isLightZone = false;
+
   const updateZone = () => {
+    const rectTop = heroTop - window.scrollY;
+    const rectBottom = rectTop + heroHeight;
+    const heroProgress = Math.max(0, Math.min(1, -rectTop / runway));
+    const stoneDominates = !reduced && heroHeight > vh + 40 && heroProgress >= 0.04;
+    const nextLight = stoneDominates || rectBottom <= 56;
+    if (nextLight !== isLightZone) {
+      isLightZone = nextLight;
+      document.documentElement.classList.toggle('is-light-zone', isLightZone);
+    }
+  };
+
+  const syncHeaderMetrics = () => {
+    vh = window.innerHeight || 900;
     const rect = hero.getBoundingClientRect();
-    const vh = window.innerHeight || 900;
-    const runway = Math.max(1, hero.offsetHeight - vh);
-    const heroProgress = Math.max(0, Math.min(1, -rect.top / runway));
-    const stoneDominates = !prefersReducedMotion() && hero.offsetHeight > vh + 40 && heroProgress >= 0.04;
-    const inLightZone = stoneDominates || rect.bottom <= 56;
-    document.documentElement.classList.toggle('is-light-zone', inLightZone);
+    heroTop = rect.top + window.scrollY;
+    heroHeight = hero.offsetHeight;
+    runway = Math.max(1, heroHeight - vh);
+    updateZone();
   };
 
   window.addEventListener('scroll', updateZone, { passive: true });
-  window.addEventListener('resize', updateZone, { passive: true });
-  updateZone();
+  window.addEventListener('resize', syncHeaderMetrics, { passive: true });
+  document.fonts?.ready?.then(syncHeaderMetrics);
+  syncHeaderMetrics();
 }
 
 function initOpeningCurtain(onSettledOrInterrupted: () => void) {
@@ -310,12 +326,18 @@ function initShutterPoleComparator(isCurtainRunning: () => boolean) {
     return { w, h: Math.round((w * 2) / 3) };
   };
 
-  const heroInView = () => {
-    if (!heroSection) return true;
-    const rect = heroSection.getBoundingClientRect();
-    const vh = window.innerHeight || 900;
-    return rect.bottom > 40 && rect.top < vh;
-  };
+  let heroVisible = true;
+  if (heroSection && 'IntersectionObserver' in window) {
+    const heroObs = new IntersectionObserver(
+      (entries) => {
+        heroVisible = entries[0]?.isIntersecting ?? true;
+        if (heroVisible) kickLoupe();
+      },
+      { threshold: 0 }
+    );
+    heroObs.observe(heroSection);
+  }
+  const heroInView = () => heroVisible;
 
   const applyClip = (top: number, right: number, bottom: number, left: number) => {
     clipState.top = top;
@@ -510,10 +532,11 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
       fig,
       btn,
       img,
+      docTop: 0,
+      height: 0,
       z: 0,
       rx: 0,
       s: 1,
-      clip: 0,
       imgY: 0,
       imgScale: 1,
     };
@@ -522,6 +545,8 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
   const chapters = Array.from(document.querySelectorAll<HTMLElement>('[data-chapter-drift]')).map((el) => ({
     el,
     header: el.closest<HTMLElement>('.study-header') ?? el,
+    docTop: 0,
+    height: 0,
     z: 0,
     y: 0,
   }));
@@ -536,9 +561,7 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
   if (threadGroup) threadGroup.setAttribute('data-thread-group', '1');
   const fadeGrad = document.querySelector<SVGLinearGradientElement>('[data-thread-fade]');
   const primaryThread = document.querySelector<SVGPathElement>('[data-thread-primary]');
-  const glowThread = document.querySelector<SVGPathElement>('[data-thread-glow]');
   const ghostThreads = Array.from(document.querySelectorAll<SVGPathElement>('[data-thread-ghost]'));
-  const threadHalo = document.querySelector<HTMLElement>('[data-thread-halo]');
   let needleP = 0;
   let threadP = 0;
   let threadVel = 0;
@@ -548,7 +571,6 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
   let prevScrollY = window.scrollY;
   let threadW = 1440;
   let threadH = 3200;
-  let glowLen = 0;
   let spinePts: { x: number; y: number; nx: number; ny: number }[] = [];
 
   const cubicPt = (
@@ -608,28 +630,51 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
     yStart: number;
     yEnd: number;
     lastP: number;
-    pts: { x: number; y: number }[];
   }
   let threadChunks: ThreadChunk[] = [];
-  let chunkSpark: HTMLElement | null = null;
+  let cachedRunway = 1;
+  let cachedHeroTop = 0;
+  let cachedMaxScroll = 1;
+  let cachedRulerH = 360;
+  let cachedNeedleH = 10;
+  let cachedThreadTop = 0;
+
+  const syncLayoutMetrics = () => {
+    const vh = window.innerHeight || 900;
+    const scrollY = window.scrollY;
+    if (heroSection) {
+      cachedHeroTop = heroSection.getBoundingClientRect().top + scrollY;
+      cachedRunway = Math.max(1, heroSection.offsetHeight - vh);
+    }
+    cachedMaxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
+    if (rulerEl) cachedRulerH = rulerEl.clientHeight || vh * 0.4;
+    if (needleEl) cachedNeedleH = needleEl.offsetHeight || 10;
+    if (threadLayer) cachedThreadTop = threadLayer.offsetTop;
+    for (let i = 0; i < plates.length; i++) {
+      const r = plates[i].fig.getBoundingClientRect();
+      plates[i].docTop = r.top + scrollY;
+      plates[i].height = r.height;
+    }
+    for (let i = 0; i < chapters.length; i++) {
+      const r = chapters[i].header.getBoundingClientRect();
+      chapters[i].docTop = r.top + scrollY;
+      chapters[i].height = r.height;
+    }
+  };
+  syncLayoutMetrics();
+  document.fonts?.ready?.then(syncLayoutMetrics);
 
   const updateChunkReveal = (scrollY: number, vh: number) => {
     if (!threadLayer || !threadChunks.length) return;
-    const maxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
+    const maxScroll = cachedMaxScroll;
     const tailZone = Math.min(maxScroll, vh);
     const tailRaw = Math.max(0, Math.min(1, (scrollY - (maxScroll - tailZone)) / Math.max(1, tailZone)));
     const tailEased = 0.5 - 0.5 * Math.cos(Math.PI * tailRaw);
     const anchorRatio = 0.62 + 0.38 * tailEased;
-    const drawY = scrollY + vh * anchorRatio - threadLayer.offsetTop;
-    let activeChunk: ThreadChunk | null = null;
-    let activeP = 0;
+    const drawY = scrollY + vh * anchorRatio - cachedThreadTop;
     for (let i = 0; i < threadChunks.length; i++) {
       const c = threadChunks[i];
       const p = drawY >= c.yEnd ? 1 : drawY <= c.yStart ? 0 : (drawY - c.yStart) / Math.max(1, c.yEnd - c.yStart);
-      if (p > 0 && p < 1) {
-        activeChunk = c;
-        activeP = p;
-      }
       if (Math.abs(p - c.lastP) < 0.001 && !(p === 0 && c.lastP !== 0) && !(p === 1 && c.lastP !== 1)) {
         continue;
       }
@@ -639,23 +684,13 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
         c.paths[j].style.strokeDashoffset = offset;
       }
     }
-    if (chunkSpark) {
-      if (activeChunk && activeChunk.pts.length > 1) {
-        const idx = Math.min(activeChunk.pts.length - 1, Math.max(0, Math.round(activeP * (activeChunk.pts.length - 1))));
-        const pt = activeChunk.pts[idx];
-        chunkSpark.style.opacity = '1';
-        chunkSpark.style.transform = `translate3d(${pt.x.toFixed(1)}px, ${pt.y.toFixed(1)}px, 0)`;
-      } else {
-        chunkSpark.style.opacity = '0';
-      }
-    }
   };
 
   const updateBraidPaths = (phase: number, amp: number, progress: number, staticFull = false) => {
     if (!spinePts.length || !primaryThread) return;
     const strands = [primaryThread, ...ghostThreads];
     const n = spinePts.length;
-    const len = spineLen || glowLen;
+    const len = spineLen;
     strands.forEach((strand, k) => {
       const phaseOffset = k * ((Math.PI * 2) / 3);
       const pts: [number, number][] = [];
@@ -715,26 +750,15 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
       spineLen += Math.hypot(spinePts[i].x - spinePts[i - 1].x, spinePts[i].y - spinePts[i - 1].y);
     }
 
-    const spineD = [
-      `M ${segs[0][0][0].toFixed(1)} ${segs[0][0][1].toFixed(1)}`,
-      ...segs.map(
-        ([, c1, c2, end]) =>
-          `C ${c1[0].toFixed(1)} ${c1[1].toFixed(1)}, ${c2[0].toFixed(1)} ${c2[1].toFixed(1)}, ${end[0].toFixed(1)} ${end[1].toFixed(1)}`
-      ),
-    ].join(' ');
     const staticMobile = isStaticMobileThread(threadW);
     const chunkedReveal = isChunkedRevealThread(threadW);
 
+    syncLayoutMetrics();
     threadChunks.forEach((c) => c.svg.remove());
     threadChunks = [];
-    if (chunkSpark) {
-      chunkSpark.remove();
-      chunkSpark = null;
-    }
 
     if (chunkedReveal && threadLayer && threadSvg) {
       threadSvg.style.display = 'none';
-      if (threadHalo) threadHalo.style.display = 'none';
       const ns = 'http://www.w3.org/2000/svg';
       const numChunks = 8;
       const nSpine = spinePts.length;
@@ -762,7 +786,6 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
 
         const chunkPaths: SVGPathElement[] = [];
         const specs: { cls: string; k: number; amp: number; op: string }[] = [
-          { cls: 'thread-path thread-path--glow', k: 0, amp: 0, op: '0.2' },
           { cls: 'thread-path thread-path--ghost', k: 1, amp: 7.5, op: '0.42' },
           { cls: 'thread-path thread-path--ghost', k: 2, amp: 7.5, op: '0.42' },
           { cls: 'thread-path thread-path--primary', k: 0, amp: 7.5, op: '0.76' },
@@ -777,7 +800,7 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
           const p = document.createElementNS(ns, 'path');
           p.setAttribute('class', cls);
           p.setAttribute('fill', 'none');
-          p.setAttribute('stroke-linecap', 'round');
+          p.setAttribute('stroke-linecap', 'butt');
           p.setAttribute('vector-effect', 'non-scaling-stroke');
           p.setAttribute('d', ptsToSmoothD(pts));
           p.style.strokeDasharray = `${cLen.toFixed(1)}`;
@@ -794,12 +817,8 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
           yStart,
           yEnd,
           lastP: -1,
-          pts: slice.map((sp) => ({ x: sp.x, y: sp.y })),
         });
       }
-      chunkSpark = document.createElement('div');
-      chunkSpark.className = 'thread-chunk-spark';
-      threadLayer.appendChild(chunkSpark);
       updateChunkReveal(window.scrollY, window.innerHeight || 900);
       return;
     }
@@ -808,20 +827,6 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
     if (threadGroup) {
       if (staticMobile) threadGroup.removeAttribute('mask');
       else threadGroup.setAttribute('mask', 'url(#thread-tip-mask)');
-    }
-    if (threadHalo) {
-      threadHalo.style.display = staticMobile ? 'none' : '';
-    }
-    if (glowThread) {
-      glowThread.setAttribute('d', spineD);
-      glowLen = glowThread.getTotalLength();
-      if (staticMobile) {
-        glowThread.style.strokeDasharray = 'none';
-        glowThread.style.strokeDashoffset = '0';
-      } else if (glowLen > 0) {
-        glowThread.style.strokeDasharray = `${glowLen.toFixed(1)}`;
-        glowThread.style.strokeDashoffset = `${(glowLen * (1 - threadP)).toFixed(1)}`;
-      }
     }
     if (staticMobile) {
       updateBraidPaths(0, 7.5, 1, true);
@@ -845,13 +850,20 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
 
     const vh = window.innerHeight || 900;
     const vw = window.innerWidth || 1440;
+    const scrollY = window.scrollY;
     const halfVh = vh * 0.5;
     let settled = now - lastScrollTime > MICRO;
+    const isMobile = vw <= 768;
+    const runDepth = !DIAG_ENABLED || !diagOff.has('depth');
 
-    if (!isCurtainRunning() && heroSection && stageFrame && stoneBackdrop) {
-      const rect = heroSection.getBoundingClientRect();
-      const runway = Math.max(1, heroSection.offsetHeight - vh);
-      const targetP = clamp(-rect.top / runway, 0, 1);
+    // Derive element positions from cached layout metrics + scrollY (zero DOM reads inside rAF)
+    const heroRectTop =
+      !isCurtainRunning() && heroSection && stageFrame && stoneBackdrop
+        ? cachedHeroTop - scrollY
+        : null;
+
+    if (heroRectTop !== null && stageFrame && stoneBackdrop) {
+      const targetP = clamp(-heroRectTop / cachedRunway, 0, 1);
       heroP += (targetP - heroP) * 0.24;
       if (Math.abs(targetP - heroP) < 0.002) {
         heroP = targetP;
@@ -859,7 +871,7 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
         settled = false;
       }
 
-      const minScale = vw <= 768 ? 0.74 : 0.64;
+      const minScale = isMobile ? 0.74 : 0.64;
       const frameScale = 1 - heroP * (1 - minScale);
       stageFrame.style.transform =
         heroP <= 0.001
@@ -879,15 +891,14 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
       });
     }
 
-    const isMobile = vw <= 768;
-
-    if (!DIAG_ENABLED || !diagOff.has('depth')) {
+    if (runDepth) {
       for (let i = 0; i < plates.length; i++) {
-      const p = plates[i];
-      const rect = p.fig.getBoundingClientRect();
-      if (rect.bottom < -120 || rect.top > vh + 120) continue;
+        const p = plates[i];
+        const rectTop = p.docTop - scrollY;
+        const rectBottom = rectTop + p.height;
+        if (rectBottom < -120 || rectTop > vh + 120) continue;
 
-      const centerY = rect.top + rect.height * 0.5;
+        const centerY = rectTop + p.height * 0.5;
       const norm = (centerY - halfVh) / Math.max(1, halfVh);
 
       let tz = 0;
@@ -931,17 +942,6 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
         p.imgY += (targetImgY - p.imgY) * 0.18;
         p.imgScale += (targetImgScale - p.imgScale) * 0.18;
 
-        if (!isMobile) {
-          const targetClip = 18 * (1 - outQuart(1 - clamp((norm - 0.22) / 0.85, 0, 1)));
-          p.clip += (targetClip - p.clip) * 0.18;
-          if (Math.abs(targetClip - p.clip) > 0.08) settled = false;
-          if (p.clip < 0.08 && targetClip === 0) {
-            p.btn.style.clipPath = '';
-          } else {
-            p.btn.style.clipPath = `inset(${p.clip.toFixed(2)}% 0% ${p.clip.toFixed(2)}% 0%)`;
-          }
-        }
-
         if (Math.abs(targetImgY - p.imgY) > 0.05 || Math.abs(targetImgScale - p.imgScale) > 0.002) {
           settled = false;
         }
@@ -955,13 +955,14 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
     }
     }
 
-    if (!DIAG_ENABLED || !diagOff.has('depth')) {
-    for (let i = 0; i < chapters.length; i++) {
-      const c = chapters[i];
-      const rect = c.header.getBoundingClientRect();
-      if (rect.bottom < -120 || rect.top > vh + 120) continue;
+    if (runDepth) {
+      for (let i = 0; i < chapters.length; i++) {
+        const c = chapters[i];
+        const rectTop = c.docTop - scrollY;
+        const rectBottom = rectTop + c.height;
+        if (rectBottom < -120 || rectTop > vh + 120) continue;
 
-      const centerY = rect.top + rect.height * 0.5;
+        const centerY = rectTop + c.height * 0.5;
       const norm = (centerY - halfVh) / Math.max(1, halfVh);
       const absNorm = clamp(Math.abs(norm), 0, 1.2);
       const tz = Math.abs(norm) <= 0.22 ? 0 : -110 * Math.pow(clamp((absNorm - 0.22) / 0.85, 0, 1), 1.6);
@@ -979,14 +980,14 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
     }
 
     if (regTracks.length && vw >= 1024) {
-      const regOffset = -((window.scrollY * 0.15) % 320);
+      const regOffset = -((scrollY * 0.15) % 320);
       regTracks.forEach((t) => {
         t.style.transform = `translate3d(0, ${regOffset.toFixed(2)}px, 0)`;
       });
     }
 
-    const maxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
-    const scrollRatio = clamp(window.scrollY / maxScroll, 0, 1);
+    const maxScroll = cachedMaxScroll;
+    const scrollRatio = clamp(scrollY / maxScroll, 0, 1);
 
     if (rulerEl && needleEl && vw >= 1024) {
       needleP += (scrollRatio - needleP) * 0.12;
@@ -995,9 +996,7 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
       } else {
         settled = false;
       }
-      const rulerH = rulerEl.clientHeight || vh * 0.4;
-      const needleH = needleEl.offsetHeight || 10;
-      const yPos = needleP * Math.max(0, rulerH - needleH);
+      const yPos = needleP * Math.max(0, cachedRulerH - cachedNeedleH);
       needleEl.style.transform = `translate3d(0, ${yPos.toFixed(2)}px, 0)`;
       if (readoutEl) {
         readoutEl.textContent = String(Math.round(needleP * 100)).padStart(2, '0') + '%';
@@ -1005,7 +1004,7 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
     }
 
     if (isChunkedRevealThread(vw) && threadChunks.length && (!DIAG_ENABLED || (!diagOff.has('thread') && diagThreadMode !== 'off'))) {
-      updateChunkReveal(window.scrollY, vh);
+      updateChunkReveal(scrollY, vh);
     } else if (
       (!DIAG_ENABLED || (!diagOff.has('thread') && diagThreadMode !== 'off')) &&
       !isStaticMobileThread(vw) &&
@@ -1015,9 +1014,9 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
       const dt = Math.min(50, Math.max(0, now - lastTickNow));
       lastTickNow = now;
       ambientPhase = (ambientPhase + dt * ambientSpeed) % (Math.PI * 200);
-      const targetThreadP = clamp((window.scrollY - vh * 0.08) / Math.max(1, maxScroll - vh * 0.08), 0, 1);
-      const rawVel = clamp(Math.abs(window.scrollY - prevScrollY) / 90, 0, 1);
-      prevScrollY = window.scrollY;
+      const targetThreadP = clamp((scrollY - vh * 0.08) / Math.max(1, maxScroll - vh * 0.08), 0, 1);
+      const rawVel = clamp(Math.abs(scrollY - prevScrollY) / 90, 0, 1);
+      prevScrollY = scrollY;
       threadP += (targetThreadP - threadP) * 0.1;
       threadVel += (rawVel - threadVel) * 0.12;
       if (Math.abs(targetThreadP - threadP) < 0.001) {
@@ -1031,20 +1030,11 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
       if (shouldUpdateBraid) {
         lastBraidNow = now;
         updateBraidPaths(ambientPhase + threadP * Math.PI * 10, 7.5 + threadVel * 11.5, threadP);
-        if (glowThread && glowLen > 0) {
-          glowThread.style.strokeDashoffset = (glowLen * (1 - threadP)).toFixed(2);
-        }
-        if (threadHalo || fadeGrad) {
+        if (fadeGrad) {
           const tipIdx = Math.min(spinePts.length - 1, Math.max(0, Math.round(threadP * (spinePts.length - 1))));
           const pt = spinePts[tipIdx];
-          if (fadeGrad) {
-            fadeGrad.setAttribute('y1', (pt.y - 110).toFixed(1));
-            fadeGrad.setAttribute('y2', (pt.y + 8).toFixed(1));
-          }
-          if (threadHalo) {
-            threadHalo.style.left = ((pt.x / Math.max(1, threadW)) * 100).toFixed(2) + '%';
-            threadHalo.style.top = ((pt.y / Math.max(1, threadH)) * 100).toFixed(2) + '%';
-          }
+          fadeGrad.setAttribute('y1', (pt.y - 110).toFixed(1));
+          fadeGrad.setAttribute('y2', (pt.y + 8).toFixed(1));
         }
       }
     }
@@ -1102,19 +1092,27 @@ function initHorizonSplits() {
   const holdDur = 180;
   const glideDur = 850;
   const splitStart = handoff(lineDur, 0.45);
-  const desktopGlideEase = (progress: number) =>
-    progress < 0.5 ? 4 * progress ** 3 : 1 - (-2 * progress + 2) ** 3 / 2;
 
   splits.forEach((el) => {
     const line = el.querySelector<HTMLElement>('[data-horizon-line]');
     const topWord = el.querySelector<HTMLElement>('[data-horizon-top]');
     const bottomWord = el.querySelector<HTMLElement>('[data-horizon-bottom]');
+    const topTrail = el.querySelector<HTMLElement>('[data-horizon-trail-top]');
+    const bottomTrail = el.querySelector<HTMLElement>('[data-horizon-trail-bottom]');
     if (line) {
       line.style.transform = 'scaleX(0)';
       line.style.opacity = '1';
     }
     if (topWord) topWord.style.transform = 'translateX(0vw) translateY(105%)';
     if (bottomWord) bottomWord.style.transform = 'translateX(0vw) translateY(-105%)';
+    if (topTrail) {
+      topTrail.style.opacity = '0';
+      topTrail.style.transform = 'translateX(0vw)';
+    }
+    if (bottomTrail) {
+      bottomTrail.style.opacity = '0';
+      bottomTrail.style.transform = 'translateX(0vw)';
+    }
     el.classList.add('is-ready');
     state.set(el, 'hidden');
   });
@@ -1126,6 +1124,8 @@ function initHorizonSplits() {
         const line = container.querySelector<HTMLElement>('[data-horizon-line]');
         const topWord = container.querySelector<HTMLElement>('[data-horizon-top]');
         const bottomWord = container.querySelector<HTMLElement>('[data-horizon-bottom]');
+        const topTrail = container.querySelector<HTMLElement>('[data-horizon-trail-top]');
+        const bottomTrail = container.querySelector<HTMLElement>('[data-horizon-trail-bottom]');
         if (!line || !topWord || !bottomWord) return;
 
         const cur = state.get(container) ?? 'hidden';
@@ -1145,24 +1145,42 @@ function initHorizonSplits() {
           const desktop = window.innerWidth > 768;
           const vwShift = desktop ? 13 : 6;
           const glideStart = splitStart + wordDur + (desktop ? holdDur / 2 : holdDur);
-          const glideEase = desktop ? desktopGlideEase : outExpo;
+          const curGlideDur = desktop ? 1050 : glideDur;
+          const glideEase = desktop ? inOutQuint : outExpo;
+          const clearTrail = () => {
+            if (topTrail) topTrail.style.opacity = '0';
+            if (bottomTrail) bottomTrail.style.opacity = '0';
+          };
           const tl = createTimeline({
             autoplay: false,
             onComplete: () => {
+              clearTrail();
               state.set(container, 'visible');
             },
           });
           tl.add(line, { scaleX: 1, duration: lineDur, ease: outExpo }, 0);
           tl.add(topWord, { translateY: '0%', translateX: '0vw', duration: wordDur, ease: outExpo }, splitStart);
           tl.add(bottomWord, { translateY: '0%', translateX: '0vw', duration: wordDur, ease: outExpo }, splitStart);
-          tl.add(topWord, { translateX: -vwShift + 'vw', duration: glideDur, ease: glideEase }, glideStart);
-          tl.add(bottomWord, { translateX: vwShift + 'vw', duration: glideDur, ease: glideEase }, glideStart);
+          tl.add(topWord, { translateX: -vwShift + 'vw', duration: curGlideDur, ease: glideEase }, glideStart);
+          tl.add(bottomWord, { translateX: vwShift + 'vw', duration: curGlideDur, ease: glideEase }, glideStart);
+          if (desktop && topTrail && bottomTrail) {
+            topTrail.style.transform = 'translateX(0vw)';
+            bottomTrail.style.transform = 'translateX(0vw)';
+            tl.add(topTrail, { translateX: -vwShift + 'vw', duration: curGlideDur, ease: glideEase }, glideStart + 45);
+            tl.add(bottomTrail, { translateX: vwShift + 'vw', duration: curGlideDur, ease: glideEase }, glideStart + 45);
+            tl.add(topTrail, { opacity: 0.24, duration: curGlideDur * 0.4, ease: outQuad }, glideStart + 45);
+            tl.add(topTrail, { opacity: 0, duration: curGlideDur * 0.6, ease: outQuad }, glideStart + 45 + curGlideDur * 0.4);
+            tl.add(bottomTrail, { opacity: 0.24, duration: curGlideDur * 0.4, ease: outQuad }, glideStart + 45);
+            tl.add(bottomTrail, { opacity: 0, duration: curGlideDur * 0.6, ease: outQuad }, glideStart + 45 + curGlideDur * 0.4);
+          }
           tl.add(line, { opacity: 0.3, duration: EXIT, ease: outQuad }, glideStart);
           activeTimelines.set(container, tl);
           tl.play();
         } else {
           if (cur === 'hidden' || cur === 'exiting') return;
           activeTimelines.get(container)?.cancel();
+          if (topTrail) topTrail.style.opacity = '0';
+          if (bottomTrail) bottomTrail.style.opacity = '0';
           state.set(container, 'exiting');
 
           const tl = createTimeline({
@@ -1329,11 +1347,9 @@ function initRepeatableReveals() {
     if (!picture || !figure) continue;
     const brackets = Array.from(figure.querySelectorAll<HTMLElement>('[data-vf-bracket], [data-vf-tick], [data-vf-pip]'));
     const telemetry = figure.querySelector<HTMLElement>('.plate-id-line');
-    const slit = button.dataset.reveal === 'horizontal-slit' ? 'inset(48% 0% 48% 0%)' : 'inset(0% 48% 0% 48%)';
-
     const applyInitialSlit = () => {
-      picture.style.clipPath = slit;
-      picture.style.opacity = '0.25';
+      picture.style.transform = 'translate3d(0, 14px, 0) scale(1.025)';
+      picture.style.opacity = '0';
       picture.classList.add('is-awaiting-reveal');
     };
 
@@ -1359,21 +1375,23 @@ function initRepeatableReveals() {
         item.revealed = true;
         if (prefersReducedMotion()) {
           picture.classList.remove('is-awaiting-reveal');
-          picture.style.clipPath = '';
+          picture.style.transform = '';
           picture.style.opacity = '';
           return;
         }
-        // Keep inline slit state synchronously until Anime.js writes frame 0 (eliminates 1-frame full-size flash)
         if (!button.matches(':focus-visible')) {
-          picture.style.clipPath = slit;
-          picture.style.opacity = '0.25';
+          picture.style.transform = 'translate3d(0, 14px, 0) scale(1.025)';
+          picture.style.opacity = '0';
         }
         picture.classList.remove('is-awaiting-reveal');
         const guideStart = handoff(HERO, 0.5);
         const timeline = createTimeline({ autoplay: false });
         if (!button.matches(':focus-visible')) {
-          timeline.add(picture, { clipPath: [slit, 'inset(0% 0% 0% 0%)'], duration: HERO, ease: outExpo }, 0);
-          timeline.add(picture, { opacity: [0.25, 1], duration: HERO * 0.38, ease: outQuad }, 0);
+          timeline.add(
+            picture,
+            { translateY: [14, 0], scale: [1.025, 1], opacity: [0, 1], duration: HERO * 0.65, ease: outExpo },
+            0
+          );
         }
         const delays = cappedStagger(brackets.length, 32, TRANSITION);
         brackets.forEach((mark, i) => {
@@ -1399,7 +1417,7 @@ function initRepeatableReveals() {
     playObserver.observe(figure);
     button.addEventListener('focus', () => {
       picture.classList.remove('is-awaiting-reveal');
-      picture.style.clipPath = '';
+      picture.style.transform = '';
       picture.style.opacity = '';
       item.revealed = true;
       item.timeline?.seek(item.timeline.duration);
@@ -2188,6 +2206,52 @@ let onCurtainSettled = () => {};
 let curtainRunning = document.documentElement.classList.contains('is-curtain-pending');
 const isCurtainRunning = () => curtainRunning;
 
+let predecodeStarted = false;
+function initAheadOfViewportPredecode() {
+  if (predecodeStarted) return;
+  predecodeStarted = true;
+  const imgs = Array.from(document.querySelectorAll<HTMLImageElement>('[data-plate-figure] img'));
+  if (!imgs.length) return;
+
+  const warmOne = (img: HTMLImageElement) => {
+    if (img.dataset.warmed) return;
+    img.dataset.warmed = '1';
+    if (img.loading === 'lazy') img.loading = 'eager';
+    if (typeof img.decode === 'function') {
+      img.decode().catch(() => {});
+    }
+  };
+
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.isIntersecting) {
+            warmOne(entry.target as HTMLImageElement);
+            io.unobserve(entry.target);
+          }
+        }
+      },
+      { rootMargin: '1600px 0px 1600px 0px' }
+    );
+    imgs.forEach((img) => io.observe(img));
+  }
+
+  let idx = 0;
+  const step = () => {
+    while (idx < imgs.length && imgs[idx].dataset.warmed) idx++;
+    if (idx >= imgs.length) return;
+    const img = imgs[idx++];
+    warmOne(img);
+    const scheduleNext =
+      'requestIdleCallback' in window
+        ? (cb: () => void) => (window as Window & { requestIdleCallback: (fn: () => void, o?: { timeout: number }) => number }).requestIdleCallback(cb, { timeout: 600 })
+        : (cb: () => void) => window.setTimeout(cb, 80);
+    scheduleNext(step);
+  };
+  window.setTimeout(step, 120);
+}
+
 async function boot() {
   if (document.fonts?.ready) {
     await Promise.race([document.fonts.ready, new Promise((resolve) => setTimeout(resolve, 150))]);
@@ -2197,15 +2261,16 @@ async function boot() {
     kickCorridor();
     kickDust();
     onCurtainSettled();
+    initAheadOfViewportPredecode();
   });
   curtainRunning = curtain.isRunning();
   if (!curtainRunning) {
     onCurtainSettled();
+    initAheadOfViewportPredecode();
   }
 }
 
-const isMobileDefault = (window.innerWidth || 1440) <= 768;
-let animatedThreadClass = isMobileDefault ? 'is-thread-enhplus' : '';
+let animatedThreadClass = 'is-thread-enhplus';
 if (DIAG_ENABLED && diagThreadMode) {
   animatedThreadClass = diagThreadMode === 'lite'
     ? 'is-thread-lite'
@@ -2244,6 +2309,15 @@ if (DIAG_ENABLED) {
 
 boot();
 initAdaptiveHeader();
+const scrollCue = document.querySelector<HTMLAnchorElement>('[data-hero-scroll-cue]');
+if (scrollCue) {
+  scrollCue.addEventListener('click', (e) => {
+    const target = document.getElementById('exhibition-stone');
+    if (!target) return;
+    e.preventDefault();
+    target.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'start' });
+  });
+}
 const loupeCtrl = initShutterPoleComparator(isCurtainRunning);
 kickLoupe = !DIAG_ENABLED || !diagOff.has('loupe') ? (loupeCtrl.kickLoupe ?? (() => {})) : () => {};
 onCurtainSettled = !DIAG_ENABLED || !diagOff.has('loupe') ? loupeCtrl.startAutoPan : () => {};
@@ -2265,7 +2339,7 @@ if (DIAG_ENABLED && diagParams?.get('diag') === '1') {
   const bar = document.createElement('div');
   bar.setAttribute('aria-label', 'Local performance diagnostic bar');
   bar.style.cssText =
-    'position:fixed;left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));z-index:9999;background:rgba(9,9,11,0.92);color:#f4f1ea;border:1px solid rgba(197,160,89,0.55);border-radius:8px;padding:8px 10px;font:11px/1.3 "IBM Plex Mono",monospace;display:flex;flex-direction:column;gap:6px;backdrop-filter:blur(4px);';
+    'position:fixed;left:8px;right:8px;bottom:max(8px,env(safe-area-inset-bottom));z-index:9999;background:rgba(9,9,11,0.92);color:#f4f1ea;border:1px solid rgba(197,160,89,0.55);border-radius:8px;padding:8px 10px;font:11px/1.3 "IBM Plex Mono",monospace;display:flex;flex-direction:column;gap:6px;';
   const stats = document.createElement('div');
   stats.textContent = 'DIAG: measuring…';
 
@@ -2281,7 +2355,7 @@ if (DIAG_ENABLED && diagParams?.get('diag') === '1') {
     ['Orig', 'orig'],
     ['Off', 'off'],
   ];
-  const activeThread = diagThreadMode || ((window.innerWidth || 1440) <= 768 ? 'enhplus-reveal' : 'orig');
+  const activeThread = diagThreadMode || 'enhplus-reveal';
   threadPresets.forEach(([label, val]) => {
     const a = document.createElement('a');
     a.textContent = label;

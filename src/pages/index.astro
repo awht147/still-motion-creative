@@ -48,11 +48,6 @@ const [study01, study02, study03, study04, finale] = STUDIES;
     <span class="light-shaft light-shaft--1"></span>
     <span class="light-shaft light-shaft--2"></span>
     <span class="light-shaft light-shaft--3"></span>
-    <span class="canopy-twinkle canopy-twinkle--1"></span>
-    <span class="canopy-twinkle canopy-twinkle--2"></span>
-    <span class="canopy-twinkle canopy-twinkle--3"></span>
-    <span class="canopy-twinkle canopy-twinkle--4"></span>
-    <span class="canopy-twinkle canopy-twinkle--5"></span>
   </div>
   <canvas class="dust-motes-canvas" data-dust-canvas aria-hidden="true"></canvas>
   <div class="archival-grain" aria-hidden="true"></div>
@@ -103,19 +98,11 @@ const [study01, study02, study03, study04, finale] = STUDIES;
         </defs>
         <g mask="url(#thread-tip-mask)">
           <path
-            class="thread-path thread-path--glow"
-            data-thread-glow
-            d="M 720 0 C 1200 320, 240 660, 740 980"
-            fill="none"
-            stroke-linecap="round"
-            vector-effect="non-scaling-stroke"
-          />
-          <path
             class="thread-path thread-path--ghost"
             data-thread-ghost
             d="M 710 0 C 1190 320, 230 660, 730 980"
             fill="none"
-            stroke-linecap="round"
+            stroke-linecap="butt"
             vector-effect="non-scaling-stroke"
           />
           <path
@@ -123,7 +110,7 @@ const [study01, study02, study03, study04, finale] = STUDIES;
             data-thread-ghost
             d="M 730 0 C 1210 320, 250 660, 750 980"
             fill="none"
-            stroke-linecap="round"
+            stroke-linecap="butt"
             vector-effect="non-scaling-stroke"
           />
           <path
@@ -131,12 +118,11 @@ const [study01, study02, study03, study04, finale] = STUDIES;
             data-thread-primary
             d="M 720 0 C 1200 320, 240 660, 740 980"
             fill="none"
-            stroke-linecap="round"
+            stroke-linecap="butt"
             vector-effect="non-scaling-stroke"
           />
         </g>
       </svg>
-      <div class="exposure-thread-halo" data-thread-halo></div>
     </div>
 
     <!-- Act I: Darkroom Opener (#09090B) -->
@@ -147,10 +133,12 @@ const [study01, study02, study03, study04, finale] = STUDIES;
       <section class="study-section study-section--first-stone" aria-labelledby="study-01-heading">
         <div class="horizon-split" data-horizon-split aria-hidden="true">
           <div class="horizon-mask horizon-mask--top">
+            <span class="horizon-word horizon-word--solid horizon-trail" data-horizon-trail-top aria-hidden="true">SUSPENSION</span>
             <span class="horizon-word horizon-word--solid" data-horizon-top>SUSPENSION</span>
           </div>
           <div class="horizon-line" data-horizon-line></div>
           <div class="horizon-mask horizon-mask--bottom">
+            <span class="horizon-word horizon-word--outline horizon-trail" data-horizon-trail-bottom aria-hidden="true">BLUR</span>
             <span class="horizon-word horizon-word--outline" data-horizon-bottom>BLUR</span>
           </div>
         </div>
@@ -164,11 +152,13 @@ const [study01, study02, study03, study04, finale] = STUDIES;
               plate={p03}
               className="col-1-7"
               sizes="(max-width: 900px) 100vw, 58vw"
+              eagerLoad={true}
             />
             <ExhibitionPlate
               plate={p04}
               className="col-6-12"
               sizes="(max-width: 900px) 100vw, 58vw"
+              eagerLoad={true}
             />
           </div>
         </div>
@@ -178,10 +168,12 @@ const [study01, study02, study03, study04, finale] = STUDIES;
       <section id={study02.id} class="study-section" aria-labelledby="study-02-heading">
         <div class="horizon-split" data-horizon-split aria-hidden="true">
           <div class="horizon-mask horizon-mask--top">
+            <span class="horizon-word horizon-word--solid horizon-trail" data-horizon-trail-top aria-hidden="true">BELOW</span>
             <span class="horizon-word horizon-word--solid" data-horizon-top>BELOW</span>
           </div>
           <div class="horizon-line" data-horizon-line></div>
           <div class="horizon-mask horizon-mask--bottom">
+            <span class="horizon-word horizon-word--outline horizon-trail" data-horizon-trail-bottom aria-hidden="true">ABOVE</span>
             <span class="horizon-word horizon-word--outline" data-horizon-bottom>ABOVE</span>
           </div>
         </div>
@@ -209,10 +201,12 @@ const [study01, study02, study03, study04, finale] = STUDIES;
       <section id={study03.id} class="study-section" aria-labelledby="study-03-heading">
         <div class="horizon-split" data-horizon-split aria-hidden="true">
           <div class="horizon-mask horizon-mask--top">
+            <span class="horizon-word horizon-word--solid horizon-trail" data-horizon-trail-top aria-hidden="true">GRAVITY</span>
             <span class="horizon-word horizon-word--solid" data-horizon-top>GRAVITY</span>
           </div>
           <div class="horizon-line" data-horizon-line></div>
           <div class="horizon-mask horizon-mask--bottom">
+            <span class="horizon-word horizon-word--outline horizon-trail" data-horizon-trail-bottom aria-hidden="true">APEX</span>
             <span class="horizon-word horizon-word--outline" data-horizon-bottom>APEX</span>
           </div>
         </div>
@@ -245,10 +239,12 @@ const [study01, study02, study03, study04, finale] = STUDIES;
       <section id={study04.id} class="study-section" aria-labelledby="study-04-heading">
         <div class="horizon-split" data-horizon-split aria-hidden="true">
           <div class="horizon-mask horizon-mask--top">
+            <span class="horizon-word horizon-word--solid horizon-trail" data-horizon-trail-top aria-hidden="true">SILENCE</span>
             <span class="horizon-word horizon-word--solid" data-horizon-top>SILENCE</span>
           </div>
           <div class="horizon-line" data-horizon-line></div>
           <div class="horizon-mask horizon-mask--bottom">
+            <span class="horizon-word horizon-word--outline horizon-trail" data-horizon-trail-bottom aria-hidden="true">ERUPTION</span>
             <span class="horizon-word horizon-word--outline" data-horizon-bottom>ERUPTION</span>
           </div>
         </div>

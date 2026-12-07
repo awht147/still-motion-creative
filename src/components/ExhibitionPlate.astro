@@ -7,6 +7,7 @@ interface Props {
   className?: string;
   sizes?: string;
   priority?: boolean;
+  eagerLoad?: boolean;
   finale?: boolean;
 }
 
@@ -15,6 +16,7 @@ const {
   className = '',
   sizes = '(max-width: 900px) 100vw, 60vw',
   priority = false,
+  eagerLoad = false,
   finale = false,
 } = Astro.props;
 
@@ -27,7 +29,7 @@ const ratioClass =
         ? 'ratio-2-3-finale'
         : 'ratio-2-3';
 
-const widths = plate.maxDisplayWidth ? [480, 768, 1024, 1536] : [480, 768, 1024, 1440, 1920];
+const widths = plate.maxDisplayWidth ? [480, 768, 1024, 1536] : [480, 768, 1024, 1440];
 const maxW = plate.maxDisplayWidth ? Math.min(plate.maxDisplayWidth, 1536) : 1920;
 const fallbackW = plate.maxDisplayWidth ? Math.min(plate.maxDisplayWidth, 1536) : 1440;
 const fallbackH = Math.round(fallbackW / plate.aspectRatio);
@@ -96,8 +98,8 @@ const lightboxAsset = await getImage({
           width={fallbackW}
           height={fallbackH}
           alt={plate.alt}
-          loading={priority ? 'eager' : 'lazy'}
-          decoding={priority ? 'sync' : 'async'}
+          loading={priority || eagerLoad ? 'eager' : 'lazy'}
+          decoding="async"
           fetchpriority={priority ? 'high' : 'auto'}
           data-dhk-img={!finale ? 'true' : undefined}
           style={`object-position: ${plate.objectPosition};`}

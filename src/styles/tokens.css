@@ -35,10 +35,6 @@
   --gold-grain: rgba(244, 241, 234, 0.35);
   --shaft-gold-a: rgba(232, 168, 56, 0.24);
   --shaft-gold-b: rgba(217, 130, 43, 0.12);
-  --twinkle-gold-a: rgba(232, 162, 42, 0.42);
-  --twinkle-gold-b: rgba(217, 130, 43, 0.24);
-  --node-halo: rgba(217, 155, 38, 0.2);
-  --thread-glow: rgba(236, 91, 19, 0.26);
   --border-hairline: rgba(244, 241, 234, 0.16);
   --border-strong: rgba(244, 241, 234, 0.38);
   --backdrop-scrim: rgba(9, 9, 11, 0.95);
@@ -88,6 +84,7 @@
   --space-6: 1.5rem;
   --space-8: 2rem;
   --space-10: 2.5rem;
+  --radius-btn: 10px;
   --space-12: 3rem;
   --space-16: 4rem;
   --space-20: 5rem;
