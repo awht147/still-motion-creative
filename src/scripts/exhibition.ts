@@ -537,6 +537,7 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
       z: 0,
       rx: 0,
       s: 1,
+      clip: 0,
       imgY: 0,
       imgScale: 1,
     };
@@ -942,6 +943,17 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
         p.imgY += (targetImgY - p.imgY) * 0.18;
         p.imgScale += (targetImgScale - p.imgScale) * 0.18;
 
+        if (!isMobile) {
+          const targetClip = 18 * (1 - outQuart(1 - clamp((norm - 0.22) / 0.85, 0, 1)));
+          p.clip += (targetClip - p.clip) * 0.18;
+          if (Math.abs(targetClip - p.clip) > 0.08) settled = false;
+          if (p.clip < 0.08 && targetClip === 0) {
+            p.btn.style.clipPath = '';
+          } else {
+            p.btn.style.clipPath = `inset(${p.clip.toFixed(2)}% 0% ${p.clip.toFixed(2)}% 0%)`;
+          }
+        }
+
         if (Math.abs(targetImgY - p.imgY) > 0.05 || Math.abs(targetImgScale - p.imgScale) > 0.002) {
           settled = false;
         }
@@ -1055,9 +1067,24 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
   window.addEventListener('scroll', kick, { passive: true });
   window.addEventListener('resize', kick, { passive: true });
   if ('ResizeObserver' in window && threadLayer) {
+    let lastObsW = threadLayer.offsetWidth;
+    let lastObsH = threadLayer.offsetHeight;
+    let roTimer = 0;
     const ro = new ResizeObserver(() => {
-      syncThreadGeometry();
-      kick();
+      if (roTimer) window.clearTimeout(roTimer);
+      roTimer = window.setTimeout(() => {
+        roTimer = 0;
+        const w = threadLayer.offsetWidth;
+        const h = threadLayer.offsetHeight;
+        if (Math.abs(w - lastObsW) > 1 || Math.abs(h - lastObsH) > 1) {
+          lastObsW = w;
+          lastObsH = h;
+          syncThreadGeometry();
+        } else {
+          syncLayoutMetrics();
+        }
+        kick();
+      }, 120);
     });
     ro.observe(document.body);
   }
@@ -1075,17 +1102,33 @@ function initZDepthCorridor(isCurtainRunning: () => boolean) {
 }
 
 function initHorizonSplits() {
-  const splits = Array.from(document.querySelectorAll<HTMLElement>('[data-horizon-split]'));
-  if (!splits.length) return;
+  const containers = Array.from(document.querySelectorAll<HTMLElement>('[data-horizon-split]'));
+  if (!containers.length) return;
 
-  if (prefersReducedMotion() || !('IntersectionObserver' in window)) {
-    splits.forEach((el) => el.classList.add('is-ready'));
+  if (prefersReducedMotion()) {
+    containers.forEach((el) => el.classList.add('is-ready'));
     return;
   }
 
   type SplitState = 'hidden' | 'entering' | 'visible' | 'exiting';
-  const state = new WeakMap<Element, SplitState>();
-  const activeTimelines = new WeakMap<Element, ReturnType<typeof createTimeline>>();
+  interface WordPos {
+    x: number;
+    y: number;
+  }
+  interface SplitItem {
+    container: HTMLElement;
+    line: HTMLElement;
+    topWord: HTMLElement;
+    bottomWord: HTMLElement;
+    docTop: number;
+    docBottom: number;
+    topOffsetY: number;
+    bottomOffsetY: number;
+    state: SplitState;
+    tl: ReturnType<typeof createTimeline> | null;
+    topPos: WordPos;
+    bottomPos: WordPos;
+  }
 
   const lineDur = 550;
   const wordDur = 650;
@@ -1093,116 +1136,189 @@ function initHorizonSplits() {
   const glideDur = 850;
   const splitStart = handoff(lineDur, 0.45);
 
-  splits.forEach((el) => {
-    const line = el.querySelector<HTMLElement>('[data-horizon-line]');
-    const topWord = el.querySelector<HTMLElement>('[data-horizon-top]');
-    const bottomWord = el.querySelector<HTMLElement>('[data-horizon-bottom]');
-    const topTrail = el.querySelector<HTMLElement>('[data-horizon-trail-top]');
-    const bottomTrail = el.querySelector<HTMLElement>('[data-horizon-trail-bottom]');
-    if (line) {
-      line.style.transform = 'scaleX(0)';
-      line.style.opacity = '1';
+  const applyPos = (el: HTMLElement, pos: WordPos) => {
+    el.style.transform = `translate3d(${pos.x.toFixed(2)}px, ${pos.y.toFixed(2)}px, 0)`;
+  };
+
+  let vh = window.innerHeight || 900;
+  let vw = window.innerWidth || 1440;
+  let desktop = vw > 768;
+  let shiftPx = Math.round(vw * (desktop ? 0.13 : 0.06));
+
+  const items: SplitItem[] = [];
+  for (const container of containers) {
+    const line = container.querySelector<HTMLElement>('[data-horizon-line]');
+    const topWord = container.querySelector<HTMLElement>('[data-horizon-top]');
+    const bottomWord = container.querySelector<HTMLElement>('[data-horizon-bottom]');
+    if (!line || !topWord || !bottomWord) continue;
+    line.style.transform = 'scaleX(0)';
+    line.style.opacity = '1';
+    const item: SplitItem = {
+      container,
+      line,
+      topWord,
+      bottomWord,
+      docTop: 0,
+      docBottom: 0,
+      topOffsetY: 80,
+      bottomOffsetY: -80,
+      state: 'hidden',
+      tl: null,
+      topPos: { x: 0, y: 80 },
+      bottomPos: { x: 0, y: -80 },
+    };
+    items.push(item);
+    container.classList.add('is-ready');
+  }
+  if (!items.length) return;
+
+  const syncMetrics = () => {
+    vh = window.innerHeight || 900;
+    vw = window.innerWidth || 1440;
+    desktop = vw > 768;
+    shiftPx = Math.round(vw * (desktop ? 0.13 : 0.06));
+    const scrollY = window.scrollY;
+
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const rect = item.container.getBoundingClientRect();
+      item.docTop = rect.top + scrollY;
+      item.docBottom = rect.bottom + scrollY;
+      item.topOffsetY = Math.max(24, Math.ceil(item.topWord.offsetHeight * 1.08));
+      item.bottomOffsetY = -Math.max(24, Math.ceil(item.bottomWord.offsetHeight * 1.08));
+
+      if (item.state === 'hidden') {
+        item.topPos.x = 0;
+        item.topPos.y = item.topOffsetY;
+        item.bottomPos.x = 0;
+        item.bottomPos.y = item.bottomOffsetY;
+        applyPos(item.topWord, item.topPos);
+        applyPos(item.bottomWord, item.bottomPos);
+      } else if (item.state === 'visible') {
+        item.topPos.x = -shiftPx;
+        item.topPos.y = 0;
+        item.bottomPos.x = shiftPx;
+        item.bottomPos.y = 0;
+        applyPos(item.topWord, item.topPos);
+        applyPos(item.bottomWord, item.bottomPos);
+      }
     }
-    if (topWord) topWord.style.transform = 'translateX(0vw) translateY(105%)';
-    if (bottomWord) bottomWord.style.transform = 'translateX(0vw) translateY(-105%)';
-    if (topTrail) {
-      topTrail.style.opacity = '0';
-      topTrail.style.transform = 'translateX(0vw)';
-    }
-    if (bottomTrail) {
-      bottomTrail.style.opacity = '0';
-      bottomTrail.style.transform = 'translateX(0vw)';
-    }
-    el.classList.add('is-ready');
-    state.set(el, 'hidden');
-  });
+  };
 
-  const observer = new IntersectionObserver(
-    (entries) => {
-      entries.forEach((entry) => {
-        const container = entry.target as HTMLElement;
-        const line = container.querySelector<HTMLElement>('[data-horizon-line]');
-        const topWord = container.querySelector<HTMLElement>('[data-horizon-top]');
-        const bottomWord = container.querySelector<HTMLElement>('[data-horizon-bottom]');
-        const topTrail = container.querySelector<HTMLElement>('[data-horizon-trail-top]');
-        const bottomTrail = container.querySelector<HTMLElement>('[data-horizon-trail-bottom]');
-        if (!line || !topWord || !bottomWord) return;
+  let rafId = 0;
+  const evaluateSplits = () => {
+    rafId = 0;
+    if (document.hidden || prefersReducedMotion()) return;
 
-        const cur = state.get(container) ?? 'hidden';
+    const scrollY = window.scrollY;
+    const activeTop = scrollY + vh * 0.1;
+    const activeBottom = scrollY + vh * 0.9;
+    const cullTop = scrollY - 120;
+    const cullBottom = scrollY + vh + 120;
 
-        if (entry.isIntersecting) {
-          if (cur === 'entering' || cur === 'visible') return;
-          activeTimelines.get(container)?.cancel();
-          state.set(container, 'entering');
+    for (let i = 0; i < items.length; i++) {
+      const item = items[i];
+      const inCullBand = item.docBottom >= cullTop && item.docTop <= cullBottom;
+      if (!inCullBand && (item.state === 'hidden' || item.state === 'exiting')) {
+        continue;
+      }
 
-          if (cur === 'hidden') {
-            line.style.transform = 'scaleX(0)';
-            line.style.opacity = '1';
-            topWord.style.transform = 'translateX(0vw) translateY(105%)';
-            bottomWord.style.transform = 'translateX(0vw) translateY(-105%)';
-          }
+      const inActiveBand = item.docBottom >= activeTop && item.docTop <= activeBottom;
+      if (inActiveBand) {
+        if (item.state === 'entering' || item.state === 'visible') continue;
+        const prevState = item.state;
+        item.tl?.cancel();
+        item.state = 'entering';
 
-          const desktop = window.innerWidth > 768;
-          const vwShift = desktop ? 13 : 6;
-          const glideStart = splitStart + wordDur + (desktop ? holdDur / 2 : holdDur);
-          const curGlideDur = desktop ? 1050 : glideDur;
-          const glideEase = desktop ? inOutQuint : outExpo;
-          const clearTrail = () => {
-            if (topTrail) topTrail.style.opacity = '0';
-            if (bottomTrail) bottomTrail.style.opacity = '0';
-          };
-          const tl = createTimeline({
-            autoplay: false,
-            onComplete: () => {
-              clearTrail();
-              state.set(container, 'visible');
-            },
-          });
-          tl.add(line, { scaleX: 1, duration: lineDur, ease: outExpo }, 0);
-          tl.add(topWord, { translateY: '0%', translateX: '0vw', duration: wordDur, ease: outExpo }, splitStart);
-          tl.add(bottomWord, { translateY: '0%', translateX: '0vw', duration: wordDur, ease: outExpo }, splitStart);
-          tl.add(topWord, { translateX: -vwShift + 'vw', duration: curGlideDur, ease: glideEase }, glideStart);
-          tl.add(bottomWord, { translateX: vwShift + 'vw', duration: curGlideDur, ease: glideEase }, glideStart);
-          if (desktop && topTrail && bottomTrail) {
-            topTrail.style.transform = 'translateX(0vw)';
-            bottomTrail.style.transform = 'translateX(0vw)';
-            tl.add(topTrail, { translateX: -vwShift + 'vw', duration: curGlideDur, ease: glideEase }, glideStart + 45);
-            tl.add(bottomTrail, { translateX: vwShift + 'vw', duration: curGlideDur, ease: glideEase }, glideStart + 45);
-            tl.add(topTrail, { opacity: 0.24, duration: curGlideDur * 0.4, ease: outQuad }, glideStart + 45);
-            tl.add(topTrail, { opacity: 0, duration: curGlideDur * 0.6, ease: outQuad }, glideStart + 45 + curGlideDur * 0.4);
-            tl.add(bottomTrail, { opacity: 0.24, duration: curGlideDur * 0.4, ease: outQuad }, glideStart + 45);
-            tl.add(bottomTrail, { opacity: 0, duration: curGlideDur * 0.6, ease: outQuad }, glideStart + 45 + curGlideDur * 0.4);
-          }
-          tl.add(line, { opacity: 0.3, duration: EXIT, ease: outQuad }, glideStart);
-          activeTimelines.set(container, tl);
-          tl.play();
-        } else {
-          if (cur === 'hidden' || cur === 'exiting') return;
-          activeTimelines.get(container)?.cancel();
-          if (topTrail) topTrail.style.opacity = '0';
-          if (bottomTrail) bottomTrail.style.opacity = '0';
-          state.set(container, 'exiting');
-
-          const tl = createTimeline({
-            autoplay: false,
-            onComplete: () => {
-              state.set(container, 'hidden');
-            },
-          });
-          tl.add(topWord, { translateX: '0vw', duration: 400, ease: outQuart }, 0);
-          tl.add(bottomWord, { translateX: '0vw', duration: 400, ease: outQuart }, 0);
-          tl.add(topWord, { translateY: '105%', duration: 400, ease: inCubic }, 200);
-          tl.add(bottomWord, { translateY: '-105%', duration: 400, ease: inCubic }, 200);
-          tl.add(line, { scaleX: 0, opacity: 1, duration: 300, ease: inCubic }, 400);
-          activeTimelines.set(container, tl);
-          tl.play();
+        if (prevState === 'hidden') {
+          item.line.style.transform = 'scaleX(0)';
+          item.line.style.opacity = '1';
+          item.topPos.x = 0;
+          item.topPos.y = item.topOffsetY;
+          item.bottomPos.x = 0;
+          item.bottomPos.y = item.bottomOffsetY;
+          applyPos(item.topWord, item.topPos);
+          applyPos(item.bottomWord, item.bottomPos);
         }
-      });
-    },
-    { rootMargin: '-10% 0px -10% 0px', threshold: 0.05 }
-  );
 
-  splits.forEach((el) => observer.observe(el));
+        const glideStart = splitStart + wordDur + (desktop ? holdDur / 2 : holdDur);
+        const curGlideDur = desktop ? 1050 : glideDur;
+        const glideEase = desktop ? inOutQuint : outExpo;
+        const syncTop = () => applyPos(item.topWord, item.topPos);
+        const syncBottom = () => applyPos(item.bottomWord, item.bottomPos);
+
+        const tl = createTimeline({
+          autoplay: false,
+          onComplete: () => {
+            item.state = 'visible';
+          },
+        });
+        tl.add(item.line, { scaleX: 1, duration: lineDur, ease: outExpo }, 0);
+        tl.add(item.topPos, { y: 0, x: 0, duration: wordDur, ease: outExpo, onUpdate: syncTop }, splitStart);
+        tl.add(item.bottomPos, { y: 0, x: 0, duration: wordDur, ease: outExpo, onUpdate: syncBottom }, splitStart);
+        tl.add(item.topPos, { x: -shiftPx, duration: curGlideDur, ease: glideEase, onUpdate: syncTop }, glideStart);
+        tl.add(item.bottomPos, { x: shiftPx, duration: curGlideDur, ease: glideEase, onUpdate: syncBottom }, glideStart);
+        tl.add(item.line, { opacity: 0.3, duration: EXIT, ease: outQuad }, glideStart);
+        item.tl = tl;
+        tl.play();
+      } else {
+        if (item.state === 'hidden' || item.state === 'exiting') continue;
+        item.tl?.cancel();
+        item.state = 'exiting';
+        const syncTop = () => applyPos(item.topWord, item.topPos);
+        const syncBottom = () => applyPos(item.bottomWord, item.bottomPos);
+
+        const tl = createTimeline({
+          autoplay: false,
+          onComplete: () => {
+            item.state = 'hidden';
+          },
+        });
+        tl.add(item.topPos, { x: 0, duration: 400, ease: outQuart, onUpdate: syncTop }, 0);
+        tl.add(item.bottomPos, { x: 0, duration: 400, ease: outQuart, onUpdate: syncBottom }, 0);
+        tl.add(item.topPos, { y: item.topOffsetY, duration: 400, ease: inCubic, onUpdate: syncTop }, 200);
+        tl.add(item.bottomPos, { y: item.bottomOffsetY, duration: 400, ease: inCubic, onUpdate: syncBottom }, 200);
+        tl.add(item.line, { scaleX: 0, opacity: 1, duration: 300, ease: inCubic }, 400);
+        item.tl = tl;
+        tl.play();
+      }
+    }
+  };
+
+  const scheduleUpdate = () => {
+    if (!rafId && !document.hidden) {
+      rafId = requestAnimationFrame(evaluateSplits);
+    }
+  };
+
+  let resizeTimer = 0;
+  const scheduleMetricsSync = () => {
+    if (resizeTimer) window.clearTimeout(resizeTimer);
+    resizeTimer = window.setTimeout(() => {
+      resizeTimer = 0;
+      syncMetrics();
+      scheduleUpdate();
+    }, 120);
+  };
+
+  syncMetrics();
+  evaluateSplits();
+  window.addEventListener('scroll', scheduleUpdate, { passive: true });
+  window.addEventListener('resize', scheduleMetricsSync, { passive: true });
+  window.addEventListener('load', () => {
+    syncMetrics();
+    scheduleUpdate();
+  });
+  document.fonts?.ready?.then(() => {
+    syncMetrics();
+    scheduleUpdate();
+  });
+  if ('ResizeObserver' in window) {
+    const ro = new ResizeObserver(scheduleMetricsSync);
+    const gallery = document.querySelector<HTMLElement>('.stone-gallery');
+    if (gallery) ro.observe(gallery);
+    else items.forEach((item) => ro.observe(item.container));
+  }
 }
 
 function initDustMotes() {
@@ -1347,9 +1463,11 @@ function initRepeatableReveals() {
     if (!picture || !figure) continue;
     const brackets = Array.from(figure.querySelectorAll<HTMLElement>('[data-vf-bracket], [data-vf-tick], [data-vf-pip]'));
     const telemetry = figure.querySelector<HTMLElement>('.plate-id-line');
+    const slit = button.dataset.reveal === 'horizontal-slit' ? 'inset(48% 0% 48% 0%)' : 'inset(0% 48% 0% 48%)';
+
     const applyInitialSlit = () => {
-      picture.style.transform = 'translate3d(0, 14px, 0) scale(1.025)';
-      picture.style.opacity = '0';
+      picture.style.clipPath = slit;
+      picture.style.opacity = '0.25';
       picture.classList.add('is-awaiting-reveal');
     };
 
@@ -1375,23 +1493,21 @@ function initRepeatableReveals() {
         item.revealed = true;
         if (prefersReducedMotion()) {
           picture.classList.remove('is-awaiting-reveal');
-          picture.style.transform = '';
+          picture.style.clipPath = '';
           picture.style.opacity = '';
           return;
         }
+        // Keep inline slit state synchronously until Anime.js writes frame 0 (eliminates 1-frame full-size flash)
         if (!button.matches(':focus-visible')) {
-          picture.style.transform = 'translate3d(0, 14px, 0) scale(1.025)';
-          picture.style.opacity = '0';
+          picture.style.clipPath = slit;
+          picture.style.opacity = '0.25';
         }
         picture.classList.remove('is-awaiting-reveal');
         const guideStart = handoff(HERO, 0.5);
         const timeline = createTimeline({ autoplay: false });
         if (!button.matches(':focus-visible')) {
-          timeline.add(
-            picture,
-            { translateY: [14, 0], scale: [1.025, 1], opacity: [0, 1], duration: HERO * 0.65, ease: outExpo },
-            0
-          );
+          timeline.add(picture, { clipPath: [slit, 'inset(0% 0% 0% 0%)'], duration: HERO, ease: outExpo }, 0);
+          timeline.add(picture, { opacity: [0.25, 1], duration: HERO * 0.38, ease: outQuad }, 0);
         }
         const delays = cappedStagger(brackets.length, 32, TRANSITION);
         brackets.forEach((mark, i) => {
@@ -1417,7 +1533,7 @@ function initRepeatableReveals() {
     playObserver.observe(figure);
     button.addEventListener('focus', () => {
       picture.classList.remove('is-awaiting-reveal');
-      picture.style.transform = '';
+      picture.style.clipPath = '';
       picture.style.opacity = '';
       item.revealed = true;
       item.timeline?.seek(item.timeline.duration);
